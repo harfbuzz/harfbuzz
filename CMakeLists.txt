@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.14)
 project(harfbuzz)
 
 include (GNUInstallDirs)
+include (CMakePackageConfigHelpers)
 
 message(WARNING "The main build system for HarfBuzz is Meson. CMake build support is community-maintained and is not actively supported by HarfBuzz developers.")
 
@@ -1324,7 +1325,11 @@ if (NOT SKIP_INSTALL_LIBRARIES AND NOT SKIP_INSTALL_ALL)
     COMPONENT runtime OPTIONAL
   )
   configure_file(harfbuzzConfig.cmake.in harfbuzzConfig.cmake @ONLY)
+  write_basic_package_version_file(harfbuzzConfigVersion.cmake
+                                   VERSION ${HB_VERSION}
+                                   COMPATIBILITY SameMajorVersion)
   install(FILES "${CMAKE_CURRENT_BINARY_DIR}/harfbuzzConfig.cmake"
+                "${CMAKE_CURRENT_BINARY_DIR}/harfbuzzConfigVersion.cmake"
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/harfbuzz
   )
   install(EXPORT harfbuzzTargets
