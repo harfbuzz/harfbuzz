@@ -23,6 +23,10 @@ whereas on Fedora, RHEL, CentOS, and other Red Hat based systems you would do:
 
     $ sudo dnf install meson pkgconfig gtk-doc gcc gcc-c++ freetype-devel glib2-devel cairo-devel
 
+and on openSUSE:
+
+    $ sudo zypper install meson pkg-config ragel gtk-doc gcc gcc-c++ freetype2-devel glib2-devel cairo-devel
+
 and on ArchLinux and Manjaro:
 
     $ sudo pacman -Suy meson pkg-config ragel gcc freetype2 glib2 glib2-devel cairo
