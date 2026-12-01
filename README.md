@@ -97,6 +97,10 @@ are bug fixes.
 
 For user manual as well as API documentation, check: https://harfbuzz.github.io
 
+New to HarfBuzz? See [How HarfBuzz Works](https://harfbuzz.github.io/) for an
+overview of how the shaping pipeline fits together, and
+[harfbuzz-world.cc](https://harfbuzz-world.cc/) to try it live in your browser.
+
 ## Download
 
 Tarball releases and Win32/Win64 binary bundles are available on the
