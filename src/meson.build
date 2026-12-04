@@ -1274,6 +1274,7 @@ cmake_version_file = configure_file(input: 'harfbuzz-config-version.cmake.in',
   configuration: cmake_version_config,
   install_dir: cmake_config_dir,
 )
+cmake_version_path = meson.current_build_dir() / fs.name(cmake_version_file)
 
 gobject_enums_c = []
 gobject_enums_h = []
