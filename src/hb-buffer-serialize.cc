@@ -310,9 +310,22 @@ _hb_buffer_serialize_glyphs_text (hb_buffer_t *buffer,
 
     if (!(flags & HB_BUFFER_SERIALIZE_FLAG_NO_GLYPH_NAMES))
     {
-      /* TODO Escape delimiters we use. */
-      hb_font_glyph_to_string (font, info[i].codepoint, p, 128);
-      p += strlen (p);
+      char g[128];
+      hb_font_glyph_to_string (font, info[i].codepoint, g, sizeof (g));
+      /* Glyph names come from the font and can hold the characters this
+       * format delimits fields with, and the deserializer has no
+       * unescaping (see hb-buffer-deserialize-text-glyphs.rl), so such a
+       * name reads back as several records.  Write the gidDDD spelling
+       * for those; the parser reads it as a glyph index, unlike a bare
+       * number, which the font could have used as a glyph name. */
+      if (likely (!strpbrk (g, "\\]=@+,#|<")))
+      {
+	unsigned int len = (unsigned int) strlen (g);
+	hb_memcpy (p, g, len);
+	p += len;
+      }
+      else
+	p += hb_max (0, snprintf (p, ARRAY_LENGTH (b) - (p - b), "gid%u", info[i].codepoint));
     }
     else
       p += hb_max (0, snprintf (p, ARRAY_LENGTH (b) - (p - b), "%u", info[i].codepoint));
