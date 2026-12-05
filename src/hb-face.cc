@@ -515,7 +515,7 @@ static struct hb_face_loader_list_lazy_loader_t : hb_lazy_loader_t<const char *,
 {
   static const char ** create ()
   {
-    const char **face_loader_list = (const char **) hb_calloc (1 + ARRAY_LENGTH (supported_face_loaders), sizeof (const char *));
+    const char **face_loader_list = (const char **) hb_calloc2 (1 + ARRAY_LENGTH (supported_face_loaders), sizeof (const char *));
     if (unlikely (!face_loader_list))
       return nullptr;
 

@@ -102,7 +102,7 @@ struct hb_bit_vector_t
     }
 
     unsigned num = (max_v - min_v) / ELT_BITS + 1;
-    elts = (elt_t *) hb_calloc (num, sizeof (int_t));
+    elts = (elt_t *) hb_calloc2 (num, sizeof (int_t));
     if (unlikely (!elts))
     {
       this->min_v = this->max_v = count = 0;

@@ -231,7 +231,7 @@ static void _hb_ft_hb_font_changed (hb_font_t *font, FT_Face ft_face)
   {
     unsigned int num_coords;
     const float *coords = hb_font_get_var_coords_design (font, &num_coords);
-    FT_Fixed *ft_coords = (FT_Fixed *) hb_calloc (num_coords, sizeof (FT_Fixed));
+    FT_Fixed *ft_coords = (FT_Fixed *) hb_calloc2 (num_coords, sizeof (FT_Fixed));
     if (ft_coords)
     {
       /* Within 16.16, which is what FreeType takes it for and all that
@@ -1529,8 +1529,8 @@ hb_ft_font_changed (hb_font_t *font)
   FT_MM_Var *mm_var = nullptr;
   if (!FT_Get_MM_Var (ft_face, &mm_var))
   {
-    FT_Fixed *ft_coords = (FT_Fixed *) hb_calloc (mm_var->num_axis, sizeof (FT_Fixed));
-    int *coords = (int *) hb_calloc (mm_var->num_axis, sizeof (int));
+    FT_Fixed *ft_coords = (FT_Fixed *) hb_calloc2 (mm_var->num_axis, sizeof (FT_Fixed));
+    int *coords = (int *) hb_calloc2 (mm_var->num_axis, sizeof (int));
     if (coords && ft_coords)
     {
       if (!FT_Get_Var_Blend_Coordinates (ft_face, mm_var->num_axis, ft_coords))

@@ -2259,8 +2259,8 @@ hb_font_create_sub_font (hb_font_t *parent)
   unsigned int num_coords = parent->num_coords;
   if (num_coords)
   {
-    int *coords = (int *) hb_calloc (num_coords, sizeof (parent->coords[0]));
-    float *design_coords = (float *) hb_calloc (num_coords, sizeof (parent->design_coords[0]));
+    int *coords = (int *) hb_calloc2 (num_coords, sizeof (parent->coords[0]));
+    float *design_coords = (float *) hb_calloc2 (num_coords, sizeof (parent->design_coords[0]));
     if (likely (coords && design_coords))
     {
       hb_memcpy (coords, parent->coords, num_coords * sizeof (parent->coords[0]));
@@ -2750,7 +2750,7 @@ static struct hb_font_funcs_list_lazy_loader_t : hb_lazy_loader_t<const char *,
 {
   static const char ** create ()
   {
-    const char **font_funcs_list = (const char **) hb_calloc (1 + ARRAY_LENGTH (supported_font_funcs), sizeof (const char *));
+    const char **font_funcs_list = (const char **) hb_calloc2 (1 + ARRAY_LENGTH (supported_font_funcs), sizeof (const char *));
     if (unlikely (!font_funcs_list))
       return nullptr;
 
@@ -3125,8 +3125,8 @@ hb_font_set_variations (hb_font_t            *font,
   auto axes = fvar.get_axes ();
   const unsigned coords_length = axes.length;
 
-  int *normalized = coords_length ? (int *) hb_calloc (coords_length, sizeof (int)) : nullptr;
-  float *design_coords = coords_length ? (float *) hb_calloc (coords_length, sizeof (float)) : nullptr;
+  int *normalized = coords_length ? (int *) hb_calloc2 (coords_length, sizeof (int)) : nullptr;
+  float *design_coords = coords_length ? (float *) hb_calloc2 (coords_length, sizeof (float)) : nullptr;
 
   if (unlikely (coords_length && !(normalized && design_coords)))
   {
@@ -3189,8 +3189,8 @@ hb_font_set_variation (hb_font_t *font,
   auto axes = fvar.get_axes ();
   const unsigned coords_length = axes.length;
 
-  int *normalized = coords_length ? (int *) hb_calloc (coords_length, sizeof (int)) : nullptr;
-  float *design_coords = coords_length ? (float *) hb_calloc (coords_length, sizeof (float)) : nullptr;
+  int *normalized = coords_length ? (int *) hb_calloc2 (coords_length, sizeof (int)) : nullptr;
+  float *design_coords = coords_length ? (float *) hb_calloc2 (coords_length, sizeof (float)) : nullptr;
 
   if (unlikely (coords_length && !(normalized && design_coords)))
   {
@@ -3256,8 +3256,8 @@ hb_font_set_var_coords_design (hb_font_t    *font,
   const unsigned coords_length = axes.length;
 
   input_coords_length = hb_min (input_coords_length, coords_length);
-  int *normalized = coords_length ? (int *) hb_calloc (coords_length, sizeof (int)) : nullptr;
-  float *design_coords = coords_length ? (float *) hb_calloc (coords_length, sizeof (float)) : nullptr;
+  int *normalized = coords_length ? (int *) hb_calloc2 (coords_length, sizeof (int)) : nullptr;
+  float *design_coords = coords_length ? (float *) hb_calloc2 (coords_length, sizeof (float)) : nullptr;
 
   if (unlikely (coords_length && !(normalized && design_coords)))
   {
@@ -3345,8 +3345,8 @@ hb_font_set_var_coords_normalized (hb_font_t    *font,
   unsigned coords_length = axes.length;
 
   input_coords_length = hb_min (input_coords_length, coords_length);
-  int *copy = coords_length ? (int *) hb_calloc (coords_length, sizeof (coords[0])) : nullptr;
-  float *design_coords = coords_length ? (float *) hb_calloc (coords_length, sizeof (design_coords[0])) : nullptr;
+  int *copy = coords_length ? (int *) hb_calloc2 (coords_length, sizeof (coords[0])) : nullptr;
+  float *design_coords = coords_length ? (float *) hb_calloc2 (coords_length, sizeof (design_coords[0])) : nullptr;
 
   if (unlikely (coords_length && !(copy && design_coords)))
   {

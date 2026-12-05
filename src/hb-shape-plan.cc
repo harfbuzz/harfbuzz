@@ -121,7 +121,7 @@ hb_shape_plan_key_t::init (bool                           copy,
 			   const hb_shape_plan_t         *cached)
 {
   hb_feature_t *features = nullptr;
-  if (copy && num_user_features && !(features = (hb_feature_t *) hb_calloc (num_user_features, sizeof (hb_feature_t))))
+  if (copy && num_user_features && !(features = (hb_feature_t *) hb_calloc2 (num_user_features, sizeof (hb_feature_t))))
     goto bail;
 
   this->num_user_features = num_user_features;
