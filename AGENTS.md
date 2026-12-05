@@ -96,13 +96,19 @@ For API work:
 - Before any commit, run the entire test suite with `meson test -C build`.
 - Exception: simple documentation-only or CI-only changes may be committed without running tests if they do not affect code, build logic, generated outputs, or test inputs.
 - Keep each commit focused on a single issue or concern. Do not combine unrelated fixes, API renames, refactors, or behavior changes into one commit unless the user explicitly asks for that.
-- Never push to the remote repository. The user handles pushing.
 - Use descriptive commit messages with consistent bracketed subsystem prefixes such as `[subset]`, `[raster]`, `[util]`, or `[meson]`.
 - Wrap commit message bodies to about 70 columns.
 - For multi-line commit messages, write the message from a file or editor-backed input. Do not pass escaped `\n` sequences via shell `-m` arguments.
 - Explain root cause, fix, and testing in the commit body when testing was actually performed or is relevant.
 - When relevant, link issues or PRs with trailers such as `Fixes:`.
 - Always include an `Assisted-by:` or `Co-Authored-By` trailer on commits you write through the agent.
+
+## Remote collaboration
+
+- Write to GitHub or another online service only when the user explicitly requests an action that requires it. “Open a PR” authorizes pushing the topic branch and opening the PR. “Update this PR” authorizes pushing changes to its existing head branch.
+- When the user has write access to the upstream repository, prefer an upstream topic branch for a new PR so other developers can contribute to it. Open the PR ready for review when you are confident in the change. Use a draft when work is still in progress.
+- A request to review a PR authorizes inline comments on the relevant lines and a general PR comment when appropriate. Approving, merging, or closing a PR each requires an explicit request.
+- Start every post with a brief introduction identifying yourself as the agent, for example, “I’m Codex, an AI coding agent.” Do this in every PR or issue description, review, individual comment, and follow-up reply, even within the same thread.
 
 ## Wisdom
 
