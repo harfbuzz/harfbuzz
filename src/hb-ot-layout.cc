@@ -2119,6 +2119,7 @@ inline void hb_ot_map_t::apply (const Proxy &proxy,
   auto *var_store_cache = (OT::hb_scalar_cache_t *) font_data;
 
   OT::hb_ot_apply_context_t c (table_index, font, buffer, proxy.accel.get_blob (), var_store_cache);
+  c.feature_mask_starts = feature_mask_starts;
   c.set_recurse_func (Proxy::Lookup::template dispatch_recurse_func<OT::hb_ot_apply_context_t>);
 
   for (unsigned int stage_index = 0; stage_index < stages[table_index].length; stage_index++)
@@ -2145,7 +2146,7 @@ inline void hb_ot_map_t::apply (const Proxy &proxy,
 	c.set_lookup_mask (lookup.mask, false);
 	c.set_auto_zwj (lookup.auto_zwj, false);
 	c.set_auto_zwnj (lookup.auto_zwnj, false);
-	c.set_random (lookup.random);
+	c.random_shift = lookup.random_shift;
 	c.set_per_syllable (lookup.per_syllable, false);
 	/* apply_string's set_lookup_props initializes the iterators. */
 

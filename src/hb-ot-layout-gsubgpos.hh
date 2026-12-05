@@ -1361,6 +1361,7 @@ struct hb_ot_apply_context_t :
 
   hb_direction_t direction;
   hb_mask_t lookup_mask = 1;
+  hb_mask_t feature_mask_starts = 0;
   unsigned int lookup_index = (unsigned) -1;
   unsigned int lookup_props = 0;
   unsigned int nesting_level_left = HB_MAX_NESTING_LEVEL;
@@ -1369,7 +1370,7 @@ struct hb_ot_apply_context_t :
   bool auto_zwnj = true;
   bool auto_zwj = true;
   bool per_syllable = false;
-  bool random = false;
+  uint8_t random_shift = 0xFF;
   unsigned new_syllables = (unsigned) -1;
 
   signed last_base = -1; // GPOS uses
@@ -1447,7 +1448,6 @@ struct hb_ot_apply_context_t :
   void set_auto_zwj (bool auto_zwj_, bool init = true) { auto_zwj = auto_zwj_; if (init) init_iters (); }
   void set_auto_zwnj (bool auto_zwnj_, bool init = true) { auto_zwnj = auto_zwnj_; if (init) init_iters (); }
   void set_per_syllable (bool per_syllable_, bool init = true) { per_syllable = per_syllable_; if (init) init_iters (); }
-  void set_random (bool random_) { random = random_; }
   void set_recurse_func (recurse_func_t func) { recurse_func = func; }
   void set_lookup_index (unsigned int lookup_index_) { lookup_index = lookup_index_; }
   void set_lookup_props (unsigned int lookup_props_)

@@ -73,7 +73,7 @@ struct hb_ot_map_t
     unsigned short index;
     unsigned short auto_zwnj : 1;
     unsigned short auto_zwj : 1;
-    unsigned short random : 1;
+    unsigned short random_shift : 8; /* 0xFF when rand does not reference the lookup. */
     unsigned short per_syllable : 1;
     hb_mask_t mask;
     hb_tag_t feature_tag;
@@ -173,6 +173,7 @@ struct hb_ot_map_t
   private:
 
   hb_mask_t global_mask = 0;
+  hb_mask_t feature_mask_starts = 0;
 
   hb_sorted_vector_t<feature_map_t> features;
   hb_vector_t<lookup_map_t> lookups[2]; /* GSUB/GPOS */

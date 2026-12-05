@@ -3,3 +3,8 @@
 
 # Oversized settings disable their features and leave room for a later feature.
 ../fonts/0b6cf55cec832d21a1c1b32936132b64c76778be.ttf;--features=f000=257,f001[1:2]=257,f002=256,f003=255;U+E000,U+E001,U+E002,U+E003;[a0=0+500|a1=1+500|a2=2+500|b3=3+500]
+
+# Shared AlternateSubst lookups decode the active feature value.
+../fonts/714ae2126ce5c1fb5bf246cc3ada72e9683cba15.ttf;--features=salt[0:1]=1,ss01[1:2]=1;U+0061,U+0061;[a.one=0+500|a.one=1+500]
+../fonts/714ae2126ce5c1fb5bf246cc3ada72e9683cba15.ttf;--features=salt[0:1]=2,ss01[1:2]=2;U+0061,U+0061;[a.two=0+500|a.two=1+500]
+../fonts/714ae2126ce5c1fb5bf246cc3ada72e9683cba15.ttf;--features=salt[0:2]=2,ss01[0:2]=1;U+0061,U+0061;[a.two=0+500|a.two=1+500]
