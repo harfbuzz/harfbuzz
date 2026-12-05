@@ -1291,7 +1291,7 @@ struct cff1
       if (likely (table))
 	return table;
 
-      table = (uint16_t *) hb_calloc (256, sizeof (uint16_t));
+      table = (uint16_t *) hb_calloc2 (256, sizeof (uint16_t));
       if (unlikely (!table))
 	return nullptr;
 
@@ -1334,7 +1334,7 @@ struct cff1
       if (likely (table))
 	return table;
 
-      table = (hb_codepoint_t *) hb_calloc (num_glyphs, sizeof (hb_codepoint_t));
+      table = (hb_codepoint_t *) hb_calloc2 (num_glyphs, sizeof (hb_codepoint_t));
       if (unlikely (!table))
 	return nullptr;
 

@@ -439,7 +439,7 @@ hb_subset_input_pin_all_axes_to_default (hb_subset_input_t  *input,
   unsigned axis_count = hb_ot_var_get_axis_count (face);
   if (!axis_count) return false;
 
-  hb_ot_var_axis_info_t *axis_infos = (hb_ot_var_axis_info_t *) hb_calloc (axis_count, sizeof (hb_ot_var_axis_info_t));
+  hb_ot_var_axis_info_t *axis_infos = (hb_ot_var_axis_info_t *) hb_calloc2 (axis_count, sizeof (hb_ot_var_axis_info_t));
   if (unlikely (!axis_infos)) return false;
 
   (void) hb_ot_var_get_axis_infos (face, 0, &axis_count, axis_infos);
