@@ -199,7 +199,7 @@ _hb_face_builder_get_table_tags (const hb_face_t *face HB_UNUSED,
   hb_tag_t *sorted_tags = data->sorted_tags.get_acquire ();
   if (!sorted_tags)
   {
-    sorted_tags = (hb_tag_t *) hb_malloc (population * sizeof (hb_tag_t));
+    sorted_tags = (hb_tag_t *) hb_malloc2 (population, sizeof (hb_tag_t));
     if (unlikely (!sorted_tags))
     {
       *table_count = 0;

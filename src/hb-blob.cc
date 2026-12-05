@@ -664,7 +664,7 @@ _hb_blob_try_mmap (const char *file_name)
   auto file_guard = hb_make_scope_guard ([&]() { hb_free (file); });
 
   size_t size = strlen (file_name) + 1;
-  wchar_t *wchar_file_name = (wchar_t *) hb_malloc (sizeof (wchar_t) * size);
+  wchar_t *wchar_file_name = (wchar_t *) hb_malloc2 (size, sizeof (wchar_t));
   if (unlikely (!wchar_file_name)) return nullptr;
 
   /* Assume file name is given in UTF-8 encoding */
