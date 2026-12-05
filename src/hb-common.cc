@@ -1244,7 +1244,10 @@ void* hb_malloc(size_t size) { return hb_malloc_impl (size); }
  *
  * Since: 11.0.0
  **/
-void* hb_calloc(size_t nmemb, size_t size) { return hb_calloc_impl (nmemb, size); }
+void* hb_calloc(size_t nmemb, size_t size) {
+  if (unlikely (size && nmemb > SIZE_MAX / size)) return nullptr;
+  return hb_calloc_impl (nmemb, size);
+}
 
 /**
  * hb_realloc:

@@ -1195,8 +1195,8 @@ hb_paint_sweep_gradient_tiles (hb_color_stop_t                     *stops,
 
   if (n_stops > 16)
   {
-    angles = (float *) hb_malloc (sizeof (float) * n_stops);
-    colors = (hb_color_t *) hb_malloc (sizeof (hb_color_t) * n_stops);
+    angles = (float *) hb_malloc2 (n_stops, sizeof (float));
+    colors = (hb_color_t *) hb_malloc2 (n_stops, sizeof (hb_color_t));
     if (!angles || !colors)
     {
       hb_free (angles);
