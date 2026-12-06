@@ -822,6 +822,109 @@ test_avar2_empty_rows (void)
   hb_face_destroy (source);
 }
 
+/* A LONG_WORDS avar2 ItemVariationStore delta of 0x7FFFFFFF rounds up to
+ * 2147483648.0f in float, overflowing int32_t during both self-contained
+ * pin detection (_compute_avar2_reachable_ranges) and partial instancing
+ * (_subset_avar2). */
+static void
+test_avar2_long_delta_overflow (void)
+{
+  static const char maxp_data[] = {0x00, 0x00, 0x50, 0x00, 0x00, 0x02};
+  static const char head_data[54] = {
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x5F, 0x0F, 0x3C, (char) 0xF5, 0x00, 0x00, 0x03, (char) 0xE8,
+  };
+  static const char glyf_data[16] = {0};
+  static const char loca_data[6] = {0};
+  static const char fvar_data[] = {
+    0x00, 0x01, 0x00, 0x00,				/* version 1.0 */
+    0x00, 0x10, 0x00, 0x02, 0x00, 0x02, 0x00, 0x14,	/* 2 axes */
+    0x00, 0x00, 0x00, 0x0C,
+    'w', 'g', 'h', 't',
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x64, 0x00, 0x00,
+    0x00, 0x00, 0x01, 0x00,
+    'w', 'd', 't', 'h',
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x64, 0x00, 0x00,
+    0x00, 0x00, 0x01, 0x01,
+  };
+  static const char avar_data[] = {
+    0x00, 0x02, 0x00, 0x00,				/* version 2.0 */
+    0x00, 0x00, 0x00, 0x02,				/* axisCount = 2 */
+    0x00, 0x00, 0x00, 0x00,				/* 2 empty SegmentMaps */
+    0x00, 0x00, 0x00, 0x00,				/* varIdxMap = NULL (implicit) */
+    0x00, 0x00, 0x00, 0x14,				/* varStore = 20 */
+    /* ItemVariationStore @ 20 */
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x0C, 0x00, 0x01, 0x00, 0x00, 0x00, 0x1C,
+    /* VarRegionList @ 32: 2 axes, 1 region: wght=(0,1,1), wdth=(0,0,0) */
+    0x00, 0x02, 0x00, 0x01,
+    0x00, 0x00, 0x40, 0x00, 0x40, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    /* VarData @ 48: 2 items (wght, wdth), LONG_WORDS|1, 1 region (0) */
+    0x00, 0x02, (char) 0x80, 0x01, 0x00, 0x01, 0x00, 0x00,
+    0x7F, (char) 0xFF, (char) 0xFF, (char) 0xFF,	/* row 0: +0x7FFFFFFF */
+    0x7F, (char) 0xFF, (char) 0xFF, (char) 0xFF,	/* row 1: +0x7FFFFFFF */
+  };
+
+  hb_face_t *builder = hb_face_builder_create ();
+  HB_FACE_ADD_TABLE (builder, "maxp", maxp_data);
+  HB_FACE_ADD_TABLE (builder, "head", head_data);
+  HB_FACE_ADD_TABLE (builder, "glyf", glyf_data);
+  HB_FACE_ADD_TABLE (builder, "loca", loca_data);
+  HB_FACE_ADD_TABLE (builder, "fvar", fvar_data);
+  HB_FACE_ADD_TABLE (builder, "avar", avar_data);
+  hb_blob_t *blob = hb_face_reference_blob (builder);
+  hb_face_t *source = hb_face_create (blob, 0);
+  hb_blob_destroy (blob);
+  hb_face_destroy (builder);
+
+  /* Case 1: Self-contained pin of wght=100 (wdth free) -> hits
+   * _compute_avar2_reachable_ranges and must clamp wght to +1.0, not -1.0. */
+  {
+    hb_subset_input_t *input = hb_subset_input_create_or_fail ();
+    hb_set_add (hb_subset_input_glyph_set (input), 1);
+    g_assert_true (hb_subset_input_pin_axis_location (input, source, WGHT, 100.f));
+    hb_face_t *inst = hb_subset_or_fail (source, input);
+    g_assert_nonnull (inst);
+
+    hb_font_t *font = hb_font_create (inst);
+    hb_variation_t vars[1] = {{WDTH, 0.f}};
+    hb_font_set_variations (font, vars, 1);
+    unsigned len = 0;
+    const int *coords = hb_font_get_var_coords_normalized (font, &len);
+    g_assert_cmpuint (len, ==, 1);
+    g_assert_cmpint (coords[0], ==, 16384);
+
+    hb_font_destroy (font);
+    hb_face_destroy (inst);
+    hb_subset_input_destroy (input);
+  }
+
+  /* Case 2: Partial instancing moving wght default to 100 while leaving wdth
+   * free -> hits both default-delta conversions in avar::_subset_avar2. */
+  {
+    hb_subset_input_t *input = hb_subset_input_create_or_fail ();
+    hb_set_add (hb_subset_input_glyph_set (input), 1);
+    g_assert_true (hb_subset_input_set_axis_range (input, source, WGHT, 0.f, 100.f, 100.f));
+    hb_face_t *inst = hb_subset_or_fail (source, input);
+    g_assert_nonnull (inst);
+
+    hb_font_t *font = hb_font_create (inst);
+    hb_variation_t vars[2] = {{WGHT, 100.f}, {WDTH, 0.f}};
+    hb_font_set_variations (font, vars, 2);
+    unsigned len = 0;
+    const int *coords = hb_font_get_var_coords_normalized (font, &len);
+    g_assert_cmpuint (len, ==, 2);
+    g_assert_cmpint (coords[0], ==, 16384);
+    g_assert_cmpint (coords[1], ==, 16384);
+
+    hb_font_destroy (font);
+    hb_face_destroy (inst);
+    hb_subset_input_destroy (input);
+  }
+
+  hb_face_destroy (source);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -845,6 +948,7 @@ main (int argc, char **argv)
   hb_test_add (test_avar2_restrict_steep_no_varidx);
   hb_test_add (test_avar2_restrict_many_breakpoints);
   hb_test_add (test_avar2_empty_rows);
+  hb_test_add (test_avar2_long_delta_overflow);
 
   return hb_test_run ();
 }

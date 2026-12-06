@@ -213,7 +213,7 @@ struct CaretValueFormat3
       int delta = hb_second (*new_varidx_delta);
       if (delta != 0)
       {
-        if (!c->serializer->check_assign (out->coordinate, coordinate + delta, HB_SERIALIZE_ERROR_INT_OVERFLOW))
+        if (!c->serializer->check_assign (out->coordinate, (int64_t) coordinate + delta, HB_SERIALIZE_ERROR_INT_OVERFLOW))
           return_trace (false);
       }
 
