@@ -68,7 +68,7 @@ struct AnchorFormat3
       int delta = hb_second (*new_varidx_delta);
       if (delta != 0)
       {
-        if (!c->serializer->check_assign (out->xCoordinate, xCoordinate + delta,
+        if (!c->serializer->check_assign (out->xCoordinate, (int64_t) xCoordinate + delta,
                                           HB_SERIALIZE_ERROR_INT_OVERFLOW))
           return_trace (false);
       }
@@ -85,7 +85,7 @@ struct AnchorFormat3
       int delta = hb_second (*new_varidx_delta);
       if (delta != 0)
       {
-        if (!c->serializer->check_assign (out->yCoordinate, yCoordinate + delta,
+        if (!c->serializer->check_assign (out->yCoordinate, (int64_t) yCoordinate + delta,
                                           HB_SERIALIZE_ERROR_INT_OVERFLOW))
           return_trace (false);
       }

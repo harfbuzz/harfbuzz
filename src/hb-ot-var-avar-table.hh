@@ -1113,7 +1113,7 @@ struct avar
         }
 
         /* Empty-region bias: d_int + round(defaultDelta) */
-        int bias = d_int + (int) roundf (default_deltas[i]);
+        int bias = hb_clamp_to<int> ((double) d_int + (double) roundf (default_deltas[i]));
         if (bias != 0)
         {
           if (unlikely (!hb_budget_spend (delta_budget, HB_BUDGET_1, item_count)))
@@ -1278,7 +1278,7 @@ struct avar
 
         unsigned outer = varidx >> 16;
         unsigned inner = varidx & 0xFFFF;
-        int dd = (int) roundf (default_deltas[i]);
+        int dd = hb_clamp_to<int> (roundf (default_deltas[i]));
         if (dd != 0)
         {
           unsigned item_count = item_vars.get_item_count (outer);

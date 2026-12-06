@@ -4600,7 +4600,7 @@ struct ConditionValue
 
     if (unlikely (!c->serializer->check_assign (
 		out->defaultValue,
-		defaultValue + hb_second (*new_varidx_delta),
+		(int64_t) defaultValue + hb_second (*new_varidx_delta),
 		HB_SERIALIZE_ERROR_INT_OVERFLOW)))
       return_trace (false);
     out->varIdx = hb_first (*new_varidx_delta);
@@ -5290,8 +5290,8 @@ Condition::subset_lookup_condition_impl (hb_subset_context_t *c,
                           LOOKUP_CONDITION_SUBSET_FALSE;
       }
 
-      int default_value = (int) src.defaultValue +
-			  hb_second (*new_varidx_delta);
+      int64_t default_value = (int64_t) src.defaultValue +
+			      hb_second (*new_varidx_delta);
       if (unlikely (!c->serializer->check_assign (
 		out->defaultValue,
 		default_value,
