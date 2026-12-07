@@ -1674,6 +1674,205 @@ test_subset_fvar_axis_max_narrowing (void)
   hb_face_destroy (source);
 }
 
+#if !defined(HB_NO_VAR) && !defined(HB_NO_SUBSET_LAYOUT) && !defined(HB_NO_OT_LAYOUT) && !defined(HB_NO_BASE)
+static void
+test_subset_varstore_long_delta_overflow (void)
+{
+  /* A LONG_WORDS ItemVariationStore row with a 32-bit delta of 0x7FFFFFFF
+   * rounds up to 2147483648.0f in float, which is outside int32_t range.
+   * Instancing GDEF/GPOS/BASE at wght=100 exercises remap_variation_indices
+   * and every downstream 16-bit field addition (CaretValueFormat3,
+   * ValueFormat, AnchorFormat3, BaseCoordFormat3). */
+  static const char maxp_data[] = {0x00, 0x00, 0x50, 0x00, 0x00, 0x02};
+  static const char head_data[54] = {
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x5F, 0x0F, 0x3C, (char) 0xF5, 0x00, 0x00, 0x03, (char) 0xE8,
+  };
+  static const char glyf_data[16] = {0};
+  static const char loca_data[6] = {0};
+  static const char fvar_data[] = {
+    0x00, 0x01, 0x00, 0x00,				/* version 1.0 */
+    0x00, 0x10, 0x00, 0x02, 0x00, 0x01, 0x00, 0x14,
+    0x00, 0x00, 0x00, 0x08,
+    'w', 'g', 'h', 't',
+    0x00, 0x00, 0x00, 0x00,				/* min 0 */
+    0x00, 0x00, 0x00, 0x00,				/* default 0 */
+    0x00, 0x64, 0x00, 0x00,				/* max 100 */
+    0x00, 0x00, 0x01, 0x00,
+  };
+  /* GDEF 1.3 with CaretValueFormat3 (coord=100, varIdx=0,0) + LONG_WORDS IVS (delta=0x7FFFFFFF) */
+  static const char gdef_caret_data[] = {
+    0x00, 0x01, 0x00, 0x03,				/* version 1.3 */
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x12, 0x00, 0x00,	/* ligCaretList=18 */
+    0x00, 0x00,						/* markGlyphSetsDef=0 */
+    0x00, 0x00, 0x00, 0x2E,				/* varStore=46 */
+    /* LigCaretList @ 18 */
+    0x00, 0x06, 0x00, 0x01, 0x00, 0x0C,
+    /* CoverageFormat1 @ 24: glyph 1 */
+    0x00, 0x01, 0x00, 0x01, 0x00, 0x01,
+    /* LigGlyph @ 30 */
+    0x00, 0x01, 0x00, 0x04,
+    /* CaretValueFormat3 @ 34: coord=100, device=6 */
+    0x00, 0x03, 0x00, 0x64, 0x00, 0x06,
+    /* VariationIndex @ 40: (0, 0) */
+    0x00, 0x00, 0x00, 0x00, (char) 0x80, 0x00,
+    /* ItemVariationStore @ 46 */
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x0C, 0x00, 0x01, 0x00, 0x00, 0x00, 0x16,
+    /* VarRegionList @ 58: 1 axis, 1 region (0, 1, 1) */
+    0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x40, 0x00, 0x40, 0x00,
+    /* VarData @ 68: 1 item, LONG_WORDS|1, 1 region (0), delta=0x7FFFFFFF */
+    0x00, 0x01, (char) 0x80, 0x01, 0x00, 0x01, 0x00, 0x00,
+    0x7F, (char) 0xFF, (char) 0xFF, (char) 0xFF,
+  };
+  /* GDEF 1.3 with only LONG_WORDS IVS (delta=0x7FFFFFFF) for GPOS tests */
+  static const char gdef_ivs_data[] = {
+    0x00, 0x01, 0x00, 0x03,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00,
+    0x00, 0x00, 0x00, 0x12,				/* varStore=18 */
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x0C, 0x00, 0x01, 0x00, 0x00, 0x00, 0x16,
+    0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x40, 0x00, 0x40, 0x00,
+    0x00, 0x01, (char) 0x80, 0x01, 0x00, 0x01, 0x00, 0x00,
+    0x7F, (char) 0xFF, (char) 0xFF, (char) 0xFF,
+  };
+  /* GPOS with SinglePosFormat1 (xPlacement=100, xPlaDevice=varIdx(0,0)) */
+  static const char gpos_single_data[] = {
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x1E, 0x00, 0x2C,
+    /* ScriptList @ 10 */
+    0x00, 0x01, 'D', 'F', 'L', 'T', 0x00, 0x08,
+    0x00, 0x04, 0x00, 0x00,
+    0x00, 0x00, (char) 0xFF, (char) 0xFF, 0x00, 0x01, 0x00, 0x00,
+    /* FeatureList @ 30 */
+    0x00, 0x01, 'k', 'e', 'r', 'n', 0x00, 0x08,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+    /* LookupList @ 44 */
+    0x00, 0x01, 0x00, 0x04,
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x08,
+    /* SinglePosFormat1 @ 56: format=1, cov=10, valueFormat=0x0011 */
+    0x00, 0x01, 0x00, 0x0A, 0x00, 0x11, 0x00, 0x64, 0x00, 0x10,
+    /* CoverageFormat1 @ 66: glyph 1 */
+    0x00, 0x01, 0x00, 0x01, 0x00, 0x01,
+    /* VariationIndex @ 72: (0, 0) */
+    0x00, 0x00, 0x00, 0x00, (char) 0x80, 0x00,
+  };
+  /* GPOS with CursivePosFormat1 -> AnchorFormat3 (x=100, y=100, varIdx(0,0)) */
+  static const char gpos_anchor_data[] = {
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x0A, 0x00, 0x1E, 0x00, 0x2C,
+    /* ScriptList @ 10 */
+    0x00, 0x01, 'D', 'F', 'L', 'T', 0x00, 0x08,
+    0x00, 0x04, 0x00, 0x00,
+    0x00, 0x00, (char) 0xFF, (char) 0xFF, 0x00, 0x01, 0x00, 0x00,
+    /* FeatureList @ 30 */
+    0x00, 0x01, 'c', 'u', 'r', 's', 0x00, 0x08,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+    /* LookupList @ 44 */
+    0x00, 0x01, 0x00, 0x04,
+    0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x08,
+    /* CursivePosFormat1 @ 56 */
+    0x00, 0x01, 0x00, 0x0A, 0x00, 0x01, 0x00, 0x10, 0x00, 0x00,
+    /* CoverageFormat1 @ 66: glyph 1 */
+    0x00, 0x01, 0x00, 0x01, 0x00, 0x01,
+    /* AnchorFormat3 @ 72: x=100, y=100, xDev=10, yDev=10 */
+    0x00, 0x03, 0x00, 0x64, 0x00, 0x64, 0x00, 0x0A, 0x00, 0x0A,
+    /* VariationIndex @ 82: (0, 0) */
+    0x00, 0x00, 0x00, 0x00, (char) 0x80, 0x00,
+  };
+  /* BASE 1.1 with BaseCoordFormat3 (coord=100, varIdx=0,0) + LONG_WORDS IVS */
+  static const char base_data[] = {
+    0x00, 0x01, 0x00, 0x01,				/* version 1.1 */
+    0x00, 0x0C, 0x00, 0x00,				/* hAxis=12, vAxis=0 */
+    0x00, 0x00, 0x00, 0x36,				/* varStore=54 */
+    /* Axis @ 12 */
+    0x00, 0x04, 0x00, 0x0A,
+    /* BaseTagList @ 16 */
+    0x00, 0x01, 'r', 'o', 'm', 'n',
+    /* BaseScriptList @ 22 */
+    0x00, 0x01, 'D', 'F', 'L', 'T', 0x00, 0x08,
+    /* BaseScript @ 30 */
+    0x00, 0x06, 0x00, 0x00, 0x00, 0x00,
+    /* BaseValues @ 36 */
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x06,
+    /* BaseCoordFormat3 @ 42: coord=100, device=6 */
+    0x00, 0x03, 0x00, 0x64, 0x00, 0x06,
+    /* VariationIndex @ 48: (0, 0) */
+    0x00, 0x00, 0x00, 0x00, (char) 0x80, 0x00,
+    /* ItemVariationStore @ 54 */
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x0C, 0x00, 0x01, 0x00, 0x00, 0x00, 0x16,
+    0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x40, 0x00, 0x40, 0x00,
+    0x00, 0x01, (char) 0x80, 0x01, 0x00, 0x01, 0x00, 0x00,
+    0x7F, (char) 0xFF, (char) 0xFF, (char) 0xFF,
+  };
+
+  for (unsigned variant = 0; variant < 4; variant++)
+  {
+    hb_face_t *builder = hb_face_builder_create ();
+    HB_FACE_ADD_TABLE (builder, "maxp", maxp_data);
+    HB_FACE_ADD_TABLE (builder, "head", head_data);
+    HB_FACE_ADD_TABLE (builder, "glyf", glyf_data);
+    HB_FACE_ADD_TABLE (builder, "loca", loca_data);
+    HB_FACE_ADD_TABLE (builder, "fvar", fvar_data);
+    if (variant == 0)
+      HB_FACE_ADD_TABLE (builder, "GDEF", gdef_caret_data);
+    else if (variant == 1)
+    {
+      HB_FACE_ADD_TABLE (builder, "GDEF", gdef_ivs_data);
+      HB_FACE_ADD_TABLE (builder, "GPOS", gpos_single_data);
+    }
+    else if (variant == 2)
+    {
+      HB_FACE_ADD_TABLE (builder, "GDEF", gdef_ivs_data);
+      HB_FACE_ADD_TABLE (builder, "GPOS", gpos_anchor_data);
+    }
+    else
+      HB_FACE_ADD_TABLE (builder, "BASE", base_data);
+
+    hb_blob_t *blob = hb_face_reference_blob (builder);
+    hb_face_t *source = hb_face_create (blob, 0);
+    hb_blob_destroy (blob);
+    hb_face_destroy (builder);
+
+    hb_subset_input_t *input = hb_subset_input_create_or_fail ();
+    hb_set_add (hb_subset_input_glyph_set (input), 1);
+    hb_set_del (hb_subset_input_set (input, HB_SUBSET_SETS_DROP_TABLE_TAG),
+		HB_TAG ('B','A','S','E'));
+    g_assert_true (hb_subset_input_pin_axis_location (input, source,
+						      HB_TAG ('w','g','h','t'),
+						      100.f));
+
+    hb_face_t *subset = hb_subset_or_fail (source, input);
+    if (variant == 0)
+    {
+      /* LigGlyph reverts the overflowing CaretValueFormat3, leaving GDEF empty. */
+      g_assert_nonnull (subset);
+      hb_blob_t *table = hb_face_reference_table (subset, HB_TAG ('G','D','E','F'));
+      g_assert_cmpuint (hb_blob_get_length (table), ==, 0);
+      hb_blob_destroy (table);
+      hb_face_destroy (subset);
+    }
+    else if (variant == 3)
+    {
+      /* BaseValues reverts the overflowing BaseCoordFormat3, dropping the baseline. */
+      g_assert_nonnull (subset);
+      hb_font_t *font = hb_font_create (subset);
+      hb_position_t pos = 0;
+      g_assert_false (hb_ot_layout_get_baseline (font,
+						 HB_OT_LAYOUT_BASELINE_TAG_ROMAN,
+						 HB_DIRECTION_LTR,
+						 HB_TAG ('D','F','L','T'),
+						 HB_TAG ('d','f','l','t'),
+						 &pos));
+      hb_font_destroy (font);
+      hb_face_destroy (subset);
+    }
+    else
+      g_assert_null (subset);
+
+    hb_subset_input_destroy (input);
+    hb_face_destroy (source);
+  }
+}
+#endif
+
 #ifdef HB_EXPERIMENTAL_API
 const uint8_t CFF2[226] = {
   // From https://learn.microsoft.com/en-us/typography/opentype/spec/cff2
@@ -2139,6 +2338,9 @@ main (int argc, char **argv)
 #endif
   hb_test_add (test_subset_axis_range_from_string);
   hb_test_add (test_subset_fvar_axis_max_narrowing);
+#if !defined(HB_NO_VAR) && !defined(HB_NO_SUBSET_LAYOUT) && !defined(HB_NO_OT_LAYOUT) && !defined(HB_NO_BASE)
+  hb_test_add (test_subset_varstore_long_delta_overflow);
+#endif
 
   #ifdef HB_EXPERIMENTAL_API
   hb_test_add (test_subset_input_to_string);

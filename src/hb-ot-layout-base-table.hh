@@ -140,7 +140,7 @@ struct BaseCoordFormat3
         if (!c->plan->base_variation_idx_map.has (var_idx, &v))
           return_trace (false);
         
-        if (unlikely (!c->serializer->check_assign (out->coordinate, coordinate + hb_second (*v),
+        if (unlikely (!c->serializer->check_assign (out->coordinate, (int64_t) coordinate + hb_second (*v),
                                                     HB_SERIALIZE_ERROR_INT_OVERFLOW)))
           return_trace (false);
       }

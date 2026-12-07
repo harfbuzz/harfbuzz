@@ -356,7 +356,8 @@
 	 plan->user_axes_location.has (tag, &user) && user->is_point ())
      {
        int v_int = (int) roundf ((float) identity->first * 16384.f) +
-		   (int) roundf ((float) dmin);
+		   (int) hb_clamp (roundf ((float) dmin),
+				   -(float) (1 << 15), +(float) (1 << 15));
        v_int = hb_clamp (v_int, -(1 << 14), +(1 << 14));
        if (!plan->avar2_self_contained.set (tag, v_int / 16384.0)) return false;
        continue; /* axis is dropped; no region can reference it afterwards */
@@ -435,8 +436,8 @@
    {
      int delta = 0;
      if (calculate_delta)
-       delta = roundf (var_store.get_delta (idx, normalized_coords.arrayZ,
-                                            normalized_coords.length, store_cache));
+       delta = hb_clamp_to<int> (roundf (var_store.get_delta (idx, normalized_coords.arrayZ,
+                                                              normalized_coords.length, store_cache)));
 
      if (no_variations)
      {
