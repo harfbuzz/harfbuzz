@@ -107,7 +107,7 @@ For API work:
 
 - Write to GitHub or another online service only when the user explicitly requests an action that requires it. “Open a PR” authorizes pushing the topic branch and opening the PR. “Update this PR” authorizes pushing changes to its existing head branch.
 - When the user has write access to the upstream repository, prefer an upstream topic branch for a new PR so other developers can contribute to it. Open the PR ready for review when you are confident in the change. Use a draft when work is still in progress.
-- A request to review a PR authorizes inline comments on the relevant lines and a general PR comment when appropriate. Approving, merging, or closing a PR each requires an explicit request.
+- A request to post a review to a PR authorizes inline comments on the relevant lines and a general PR comment when appropriate. Approving, merging, or closing a PR each requires an explicit request.
 - Start every post with a brief introduction identifying yourself as the agent, for example, “I’m Codex, an AI coding agent.” Do this in every PR or issue description, review, individual comment, and follow-up reply, even within the same thread.
 
 ## Wisdom
