@@ -307,7 +307,7 @@ hb_coretext_get_glyph_extents (hb_font_t *font,
   CGFloat x_mult = (CGFloat) font->x_scale / ct_font_size;
   CGFloat y_mult = (CGFloat) font->y_scale / ct_font_size;
 
-  CGGlyph glyphs[1] = { glyph };
+  CGGlyph glyphs[1] = { (CGGlyph) glyph };
   CGRect bounds = ::CTFontGetBoundingRectsForGlyphs(ct_font,
 						    kCTFontOrientationDefault, glyphs, NULL, 1);
 
