@@ -1364,6 +1364,114 @@ test_buffer_serialize_no_advances (void)
   hb_buffer_destroy (buffer);
 }
 
+/* Glyph names are supplied by a callback rather than read from a font, so
+ * that this runs the same way in builds without the OpenType glyph-name
+ * code.  Glyph 1 is named "f+space", as fonts/glyphs.ttf names its glyph 6,
+ * and '+' opens the advances field; glyph 2 is named "1", the decimal
+ * spelling of glyph 1's id. */
+static const char *delimiter_glyph_names[] = {".notdef", "f+space", "1", "A"};
+
+static hb_bool_t
+delimiter_glyph_name_func (hb_font_t *font HB_UNUSED,
+			   void *font_data HB_UNUSED,
+			   hb_codepoint_t glyph,
+			   char *name, unsigned int size,
+			   void *user_data HB_UNUSED)
+{
+  if (glyph >= G_N_ELEMENTS (delimiter_glyph_names))
+    return FALSE;
+  snprintf (name, size, "%s", delimiter_glyph_names[glyph]);
+  return TRUE;
+}
+
+static hb_bool_t
+delimiter_glyph_from_name_func (hb_font_t *font HB_UNUSED,
+				void *font_data HB_UNUSED,
+				const char *name,
+				int len, /* -1 means nul-terminated */
+				hb_codepoint_t *glyph,
+				void *user_data HB_UNUSED)
+{
+  unsigned int i;
+
+  if (len < 0)
+    len = strlen (name);
+
+  for (i = 0; i < G_N_ELEMENTS (delimiter_glyph_names); i++)
+    if (strncmp (name, delimiter_glyph_names[i], len) == 0 &&
+	delimiter_glyph_names[i][len] == '\0')
+    {
+      *glyph = i;
+      return TRUE;
+    }
+
+  return FALSE;
+}
+
+static hb_font_t *
+delimiter_glyph_name_font (void)
+{
+  hb_font_t *font = hb_font_create (hb_face_get_empty ());
+  hb_font_funcs_t *ffuncs = hb_font_funcs_create ();
+
+  hb_font_funcs_set_glyph_name_func (ffuncs, delimiter_glyph_name_func,
+				     NULL, NULL);
+  hb_font_funcs_set_glyph_from_name_func (ffuncs, delimiter_glyph_from_name_func,
+					  NULL, NULL);
+  hb_font_set_funcs (font, ffuncs, NULL, NULL);
+  hb_font_funcs_destroy (ffuncs);
+
+  return font;
+}
+
+static void
+test_buffer_serialize_glyph_name_delimiter (void)
+{
+  hb_font_t *font = delimiter_glyph_name_font ();
+  hb_buffer_t *buffer = hb_buffer_create ();
+  hb_buffer_t *round_trip = hb_buffer_create ();
+  const char *end = NULL;
+  unsigned int consumed = 0;
+  char str[128];
+
+  g_assert (hb_buffer_deserialize_glyphs (buffer, "[gid1=3+600]", -1, &end, font,
+					  HB_BUFFER_SERIALIZE_FORMAT_TEXT));
+  g_assert_cmpuint (hb_buffer_get_length (buffer), ==, 1);
+  g_assert_cmpuint (hb_buffer_get_glyph_infos (buffer, NULL)[0].codepoint, ==, 1);
+
+  /* The name cannot be written, so the record carries the gidDDD spelling.
+   * A bare "1" would be read back as glyph 2, which holds that name. */
+  hb_buffer_serialize_glyphs (buffer, 0, hb_buffer_get_length (buffer),
+			      str, sizeof (str), &consumed, font,
+			      HB_BUFFER_SERIALIZE_FORMAT_TEXT,
+			      HB_BUFFER_SERIALIZE_FLAG_DEFAULT);
+  g_assert_cmpstr (str, ==, "[gid1=3+600]");
+
+  end = NULL;
+  g_assert (hb_buffer_deserialize_glyphs (round_trip, str, -1, &end, font,
+					  HB_BUFFER_SERIALIZE_FORMAT_TEXT));
+  g_assert_cmpuint (hb_buffer_get_length (round_trip), ==, 1);
+  g_assert_cmpuint (hb_buffer_get_glyph_infos (round_trip, NULL)[0].codepoint, ==, 1);
+
+  /* A name holding no delimiter is written as before. */
+  hb_buffer_reset (buffer);
+  end = NULL;
+  g_assert (hb_buffer_deserialize_glyphs (buffer, "[A=3+600]", -1, &end, font,
+					  HB_BUFFER_SERIALIZE_FORMAT_TEXT));
+  g_assert_cmpuint (hb_buffer_get_glyph_infos (buffer, NULL)[0].codepoint, ==, 3);
+
+  consumed = 0;
+  hb_buffer_serialize_glyphs (buffer, 0, hb_buffer_get_length (buffer),
+			      str, sizeof (str), &consumed, font,
+			      HB_BUFFER_SERIALIZE_FORMAT_TEXT,
+			      HB_BUFFER_SERIALIZE_FLAG_DEFAULT);
+  g_assert_cmpstr (str, ==, "[A=3+600]");
+
+  hb_buffer_destroy (round_trip);
+  hb_buffer_destroy (buffer);
+  hb_font_destroy (font);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -1400,6 +1508,7 @@ main (int argc, char **argv)
   hb_test_add_data_flavor (GINT_TO_POINTER (DESERIALIZE_GLYPH_NAMES), "glyph-names", test_buffer_deserialize2);
   hb_test_add_data_flavor (GINT_TO_POINTER (DESERIALIZE_UNICODE), "unicode", test_buffer_deserialize2);
   hb_test_add (test_buffer_serialize_no_advances);
+  hb_test_add (test_buffer_serialize_glyph_name_delimiter);
 
   return hb_test_run();
 }
