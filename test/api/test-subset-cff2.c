@@ -114,6 +114,33 @@ test_subset_cff2_desubr (void)
   hb_face_destroy (face_ac);
 }
 
+#ifndef HB_NO_VAR
+static void
+test_subset_cff2_desubr_vsindex (void)
+{
+  /* B selects a different region list from its Private DICT. */
+  hb_face_t *face = hb_test_open_font_file ("fonts/AdobeVFPrototype_vsindex.otf");
+  hb_subset_input_t *input = hb_subset_input_create_or_fail ();
+  hb_set_add (hb_subset_input_unicode_set (input), 'B');
+  hb_subset_input_set_flags (input, HB_SUBSET_FLAGS_DESUBROUTINIZE);
+  hb_face_t *subset = hb_subset_test_create_subset (face, input);
+
+  hb_font_t *font = hb_font_create (subset);
+  hb_variation_t weight = {HB_TAG ('w','g','h','t'), 900};
+  hb_font_set_variations (font, &weight, 1);
+  hb_codepoint_t glyph;
+  hb_glyph_extents_t extents;
+  g_assert_true (hb_font_get_nominal_glyph (font, 'B', &glyph));
+  g_assert_true (hb_font_get_glyph_extents (font, glyph, &extents));
+  g_assert_cmpint (extents.x_bearing, ==, 5);
+  g_assert_cmpint (extents.width, ==, 648);
+
+  hb_font_destroy (font);
+  hb_face_destroy (subset);
+  hb_face_destroy (face);
+}
+#endif
+
 static void
 test_subset_cff2_desubr_strip_hints (void)
 {
@@ -628,6 +655,9 @@ main (int argc, char **argv)
   hb_test_add (test_subset_cff2);
   hb_test_add (test_subset_cff2_strip_hints);
   hb_test_add (test_subset_cff2_desubr);
+#ifndef HB_NO_VAR
+  hb_test_add (test_subset_cff2_desubr_vsindex);
+#endif
   hb_test_add (test_subset_cff2_desubr_strip_hints);
   hb_test_add (test_subset_cff2_retaingids);
   hb_test_add (test_subset_cff2_glyph_map_holes);
