@@ -364,6 +364,30 @@ test_subset_cff2_caller_supplied_subr (void)
 }
 
 static void
+test_subset_cff2_dehint_vsindex (void)
+{
+  hb_face_t *face = hb_test_open_font_file ("fonts/cff2_dehint_vsindex.otf");
+  hb_subset_input_t *input = hb_subset_input_create_or_fail ();
+  hb_subset_input_set_flags (input, HB_SUBSET_FLAGS_NO_HINTING);
+  /* With A alone the nested call supplying vsindex survives. Adding B
+   * removes that call from the shared subr after A has been analyzed.
+   * A second subset checks that every glyph executes exactly one selector
+   * and that its blend consumes the right number of operands. */
+  for (unsigned c = 'A'; c <= 'B'; c++)
+  {
+    hb_set_add (hb_subset_input_unicode_set (input), c);
+    hb_face_t *subset = hb_subset_or_fail (face, input);
+    g_assert_nonnull (subset);
+    hb_face_t *again = hb_subset_or_fail (subset, input);
+    g_assert_nonnull (again);
+    hb_face_destroy (again);
+    hb_face_destroy (subset);
+  }
+  hb_subset_input_destroy (input);
+  hb_face_destroy (face);
+}
+
+static void
 test_subset_cff2_long_private_blends (void)
 {
   hb_face_t *face = hb_test_open_font_file ("fonts/cff2_long_private_blends.otf");
@@ -646,6 +670,7 @@ main (int argc, char **argv)
   hb_test_init (&argc, &argv);
 
   hb_test_add (test_subset_cff2_caller_supplied_subr);
+  hb_test_add (test_subset_cff2_dehint_vsindex);
   hb_test_add (test_subset_cff2_long_private_blends);
   hb_test_add (test_subset_cff2_pinned_private_blend_overflow);
   hb_test_add (test_subset_cff2_top_dict_size_overflow);
