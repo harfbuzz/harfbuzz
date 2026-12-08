@@ -5,6 +5,7 @@ from fontTools.fontBuilder import FontBuilder
 from fontTools.misc.psCharStrings import T2CharString
 from fontTools.cffLib import SubrsIndex, FDSelect, FDArrayIndex, FontDict
 from fontTools.ttLib import TTFont
+from fontTools.varLib.builder import buildVarData
 
 OUT = Path(__file__).parent / "fonts"
 
@@ -120,3 +121,30 @@ top.FDSelect = FDSelect(format=0)
 top.FDSelect.gidArray = [0] * len(glyphs)
 del top.Private
 f.save(OUT / "cff1_cid_seac.otf")
+
+# A calls the shared hintmask after moveto. B calls it while declaring stems.
+# Dropping B's hints also removes the nested call selecting VarData 1 for A.
+f = builder()
+f.setupFvar([("wght", 100, 400, 900, "Weight")], [])
+blend = [100, 20, 1, "blend"]
+stem = [10, 20, "hstemhm"]
+call = [-106, "callsubr"]
+f.setupCFF2(
+    {
+        ".notdef": T2CharString(program=[]),
+        "A": T2CharString(program=stem + [50, "hmoveto"] + call + blend + ["hlineto"]),
+        "B": T2CharString(program=stem + call + blend + ["hmoveto", 50, "hlineto"]),
+    },
+    regions=[{"wght": (-1, -1, 0)}, {"wght": (0, 1, 1)}],
+)
+top = f.font["CFF2"].cff[0]
+var_store = top.VarStore.otVarStore
+var_store.VarData.append(buildVarData([1], None))
+var_store.VarDataCount = len(var_store.VarData)
+private = top.FDArray[0].Private
+private.Subrs = SubrsIndex()
+for program in ([1, "vsindex"], [-107, "callsubr", "hintmask", b"\x80"]):
+    private.Subrs.append(
+        T2CharString(program=program, private=private, globalSubrs=top.GlobalSubrs)
+    )
+f.save(OUT / "cff2_dehint_vsindex.otf")

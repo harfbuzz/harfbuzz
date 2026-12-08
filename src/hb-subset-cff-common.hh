@@ -496,7 +496,7 @@ struct parsed_cs_str_t : parsed_values_t<parsed_cs_op_t>
 {
   parsed_cs_str_t () :
     parsed (false),
-    hint_dropped (false),
+    prefix_dropped (false),
     has_prefix_ (false),
     has_calls_ (false),
     coalescing_ (false)
@@ -601,11 +601,8 @@ struct parsed_cs_str_t : parsed_values_t<parsed_cs_op_t>
   bool is_parsed () const { return parsed; }
   void set_parsed ()      { parsed = true; }
 
-  bool is_hint_dropped () const { return hint_dropped; }
-  void set_hint_dropped ()      { hint_dropped = true; }
-
-  bool is_vsindex_dropped () const { return vsindex_dropped; }
-  void set_vsindex_dropped ()      { vsindex_dropped = true; }
+  bool is_prefix_dropped () const { return prefix_dropped; }
+  void set_prefix_dropped ()      { prefix_dropped = true; }
 
   bool has_prefix () const          { return has_prefix_; }
   op_code_t prefix_op () const         { return prefix_op_; }
@@ -644,8 +641,7 @@ struct parsed_cs_str_t : parsed_values_t<parsed_cs_op_t>
 
   protected:
   bool    parsed : 1;
-  bool    hint_dropped : 1;
-  bool    vsindex_dropped : 1;
+  bool    prefix_dropped : 1;
   bool    has_prefix_ : 1;
   bool    has_calls_ : 1;
   /* Record verbatim byte segments instead of individual tokens,
@@ -946,6 +942,8 @@ struct subr_subsetter_t
 
     int64_t *budget = plan->cff_budget (get_subset_budget (acc.get_blob ()));
 
+    /* A later glyph can still mark an op in a shared subroutine as hinting. */
+    hb_vector_t<hb_pair_t<unsigned, const parsed_cs_op_t *>> pending_vsindex;
     /* phase 1 & 2 */
     for (unsigned i = 0; i < plan->new_to_old_gid_list.length; i++)
     {
@@ -997,11 +995,18 @@ struct subr_subsetter_t
 				    plan->flags & HB_SUBSET_FLAGS_NO_HINTING);
 
 	drop_hints_param_t  drop (budget);
-	if (drop_hints_in_str (parsed_charstrings[i], param, drop))
+	auto &cs = parsed_charstrings[i];
+	bool has_hint = drop_hints_in_str (cs, param, drop);
+	if ((has_hint || drop.vsindex_path_length) && cs.has_prefix ())
 	{
-	  parsed_charstrings[i].set_hint_dropped ();
-	  if (drop.vsindex_dropped)
-	    parsed_charstrings[i].set_vsindex_dropped ();
+	  /* The glyph's own ops are final and are about to be compacted.
+	   * The remaining entries point into subrs, which are compacted
+	   * only after all glyphs have been analyzed. */
+	  if (!drop.vsindex_path_length || drop.vsindex_path[0]->is_hinting ())
+	    cs.set_prefix_dropped ();
+	  else
+	    for (unsigned j = 1; j < drop.vsindex_path_length; j++)
+	      pending_vsindex.push (hb_pair (i, drop.vsindex_path[j]));
 	}
 	if (unlikely (drop.in_error ()))
 	  return false;
@@ -1018,6 +1023,11 @@ struct subr_subsetter_t
       if (!coalesce)
 	parsed_charstrings[i].compact ();
     }
+
+    if (unlikely (pending_vsindex.in_error ())) return false;
+    for (const auto &entry : pending_vsindex)
+      if (entry.second->is_hinting ())
+	parsed_charstrings[entry.first].set_prefix_dropped ();
 
     /* Since parsed strings were loaded from accelerator, we still need
      * to compute the subroutine closures which would have normally happened during
@@ -1142,7 +1152,6 @@ struct subr_subsetter_t
       : seen_moveto (false),
 	ends_in_hint (false),
 	all_dropped (false),
-	vsindex_dropped (false),
 	budget (budget_) {}
 
     bool in_error () const { return *budget < 0; }
@@ -1150,7 +1159,9 @@ struct subr_subsetter_t
     bool  seen_moveto;
     bool  ends_in_hint;
     bool  all_dropped;
-    bool  vsindex_dropped;
+    /* The unique vsindex op and the call sites leading to it, by depth. */
+    const parsed_cs_op_t *vsindex_path[kMaxCallLimit + 1];
+    unsigned vsindex_path_length = 0;
     unsigned depth = 0;
     int64_t *budget;
   };
@@ -1166,6 +1177,8 @@ struct subr_subsetter_t
       drop.all_dropped = false;
       return false;
     }
+    if (!drop.vsindex_path_length)
+      drop.vsindex_path[drop.depth] = &str.values[pos];
     drop.depth++;
     bool has_hint = drop_hints_in_str (subrs[subr_num], param, drop);
     drop.depth--;
@@ -1214,6 +1227,14 @@ struct subr_subsetter_t
 					param, drop);
 	  break;
 
+	case OpCode_vsindexcs:
+	  if (!drop.vsindex_path_length)
+	  {
+	    drop.vsindex_path[drop.depth] = &values[pos];
+	    drop.vsindex_path_length = drop.depth + 1;
+	  }
+	  break;
+
 	case OpCode_rmoveto:
 	case OpCode_hmoveto:
 	case OpCode_vmoveto:
@@ -1255,8 +1276,6 @@ struct subr_subsetter_t
 	  if (csop.is_hinting ())
 	    break;
 	  csop.set_hinting ();
-	  if (csop.op == OpCode_vsindexcs)
-	    drop.vsindex_dropped = true;
 	}
 	seen_hint |= has_hint;
       }
@@ -1356,8 +1375,8 @@ struct subr_subsetter_t
     encoder.reset ();
     bool hinting = !(plan->flags & HB_SUBSET_FLAGS_NO_HINTING);
     /* if a prefix (CFF1 width or CFF2 vsindex) has been removed along with hints,
-     * re-insert it at the beginning of charstreing */
-    if (encode_prefix && str.has_prefix () && !hinting && str.is_hint_dropped ())
+     * re-insert it at the beginning of the charstring */
+    if (encode_prefix && str.has_prefix () && !hinting && str.is_prefix_dropped ())
     {
       encoder.encode_num_cs (str.prefix_num ());
       if (str.prefix_op () != OpCode_Invalid)
