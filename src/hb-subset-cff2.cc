@@ -501,7 +501,7 @@ struct cff2_cs_opset_flatten_t : cff2_cs_opset_t<cff2_cs_opset_flatten_t, flatte
       case OpCode_return:
       case OpCode_endchar:
 	/* dummy opcodes in CFF2. ignore */
-	if (op == OpCode_endchar && param.instancer)
+	if (op == OpCode_endchar)
 	  emit_vsindex_prefix (env, param);
 	break;
 
@@ -648,6 +648,7 @@ struct cff2_cs_opset_flatten_t : cff2_cs_opset_t<cff2_cs_opset_flatten_t, flatte
     /* flatten the number of values followed by blend operator */
     encoder.encode_int (arg.numValues);
     encoder.encode_op (OpCode_blendcs);
+    param.emitted_blend = true;
   }
 
   /* Partial instancing: rewrite one blend group against the instanced store.
@@ -738,14 +739,18 @@ struct cff2_cs_opset_flatten_t : cff2_cs_opset_t<cff2_cs_opset_flatten_t, flatte
     param.emitted_blend = true;
   }
 
-  /* Partial instancing: prepend a vsindex op when the charstring's
-   * (remapped) ivs differs from its FD's (remapped) private-dict ivs. */
+  /* A retained blend uses the glyph's region list, which can differ from
+   * the Private DICT default. Partial instancing remaps both indices. */
   static void emit_vsindex_prefix (cff2_cs_interp_env_t<blend_arg_t> &env, flatten_param_t& param)
   {
     if (!param.emitted_blend) return;
-    const cff2_instancing_plan_t &instancer = *param.instancer;
-    unsigned new_ivs = instancer.remap_ivs (env.get_ivs ());
-    unsigned fd_ivs = instancer.remap_ivs (env.get_orig_ivs ());
+    unsigned new_ivs = env.get_ivs ();
+    unsigned fd_ivs = env.get_orig_ivs ();
+    if (param.instancer)
+    {
+      new_ivs = param.instancer->remap_ivs (new_ivs);
+      fd_ivs = param.instancer->remap_ivs (fd_ivs);
+    }
     if (new_ivs == fd_ivs) return;
 
     str_buff_t prefix;
