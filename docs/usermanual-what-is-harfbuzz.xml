@@ -21,6 +21,10 @@
     platforms and it supports the major font formats in use
     today.
   </para>
+  <para>
+    For a tour of the shaping pipeline, see the draft book
+    <ulink url="https://lorp.github.io/how-harfbuzz-works/">How HarfBuzz Works</ulink>.
+  </para>
   <section id="what-is-text-shaping">
     <title>What is text shaping?</title>
     <para>
