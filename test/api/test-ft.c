@@ -238,6 +238,80 @@ found:
   cleanup_freetype ();
 }
 
+/* hb_font_get_glyph_from_name() reports a glyph only when the queried name
+ * is that glyph's whole name.  The FreeType callback compared the query
+ * against glyph 0's name with strncmp(), so every prefix of it resolved to
+ * glyph 0, and a query longer than the callback's buffer was looked up
+ * truncated. */
+static void
+test_native_ft_glyph_from_name_exact (void)
+{
+  static const char *files[] = {
+    "fonts/adwaita.ttf",
+    "fonts/SourceSansPro-Regular.otf",
+    "fonts/Cantarell.A.otf",
+  };
+  FT_Face ft_face = NULL;
+  hb_font_t *font = NULL;
+  hb_codepoint_t glyph = 0;
+  char name0[64];
+  char back[64];
+  char long_name[256];
+  unsigned int i, len;
+
+  init_freetype ();
+
+  for (i = 0; i < G_N_ELEMENTS (files); i++)
+  {
+    ft_face = get_ft_face (files[i]);
+    g_assert_nonnull (ft_face);
+
+    font = hb_ft_font_create_referenced (ft_face);
+    g_assert_nonnull (font);
+    hb_ft_font_set_funcs (font);
+
+    if (hb_font_get_glyph_name (font, 0, name0, sizeof (name0)) &&
+	strlen (name0) > 1)
+      goto found;
+
+    hb_font_destroy (font);
+    font = NULL;
+    FT_Done_Face (ft_face);
+    ft_face = NULL;
+  }
+
+  g_test_skip ("No FreeType font with a name for glyph 0 available");
+  cleanup_freetype ();
+  return;
+
+found:
+
+  /* The whole name finds a glyph that carries it. */
+  g_assert_true (hb_font_get_glyph_from_name (font, name0,
+					      (int) strlen (name0), &glyph));
+  g_assert_true (hb_font_get_glyph_name (font, glyph, back, sizeof (back)));
+  g_assert_cmpstr (back, ==, name0);
+
+  /* A prefix of it finds one only if the font has a glyph of that name. */
+  for (len = 1; len < strlen (name0); len++)
+    if (hb_font_get_glyph_from_name (font, name0, (int) len, &glyph))
+    {
+      g_assert_true (hb_font_get_glyph_name (font, glyph, back,
+					     sizeof (back)));
+      g_assert_cmpuint ((unsigned int) strlen (back), ==, len);
+    }
+
+  /* A name longer than the callback's buffer is not looked up truncated. */
+  memset (long_name, 'A', sizeof (long_name));
+  g_assert_false (hb_font_get_glyph_from_name (font, long_name,
+					       (int) sizeof (long_name), &glyph));
+
+  hb_font_destroy (font);
+  FT_Done_Face (ft_face);
+
+  cleanup_freetype ();
+}
+
 /* A minimal custom FT_Stream, so that FT_Open_Face() takes the
  * hb_face_create_for_tables() path in hb_ft_face_create() (ie.
  * ft_face->stream->read != NULL), instead of wrapping FT_Face's
@@ -841,6 +915,7 @@ main (int argc, char **argv)
   hb_test_add (test_native_ft_set_funcs_immutable);
   hb_test_add (test_native_ft_set_funcs_stream_face_no_deadlock);
   hb_test_add (test_native_ft_glyph_name_zero_size_probe);
+  hb_test_add (test_native_ft_glyph_from_name_exact);
   hb_test_add (test_native_ft_create_invalid_blob_no_leak);
   hb_test_add (test_native_ft_create_unsanitizable_font);
   hb_test_add (test_native_ft_create_from_blob_table_outlives_face);
