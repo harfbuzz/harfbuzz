@@ -113,6 +113,7 @@ categories = {
     'Symbol',
     'CS',
     'SMPst',
+    'CM2',
   ],
   'khmer' : [
     'VAbv',
@@ -289,7 +290,12 @@ category_overrides = {
   0x1CF0: 'Symbol',
   0x1CF1: 'Symbol',
 
-  0x0A51: 'M', # https://github.com/harfbuzz/harfbuzz/issues/524
+  # Gurmukhi Udaat is a subjoined, consonant-like sign that goes after the
+  # consonant, after Yakash (U+0A75) if present, and before any vowel sign.
+  # It gets its own category so the syllable grammar can enforce that order.
+  # See Unicode Standard Section 12.3 and L2/05-344, Section D.
+  # https://github.com/harfbuzz/harfbuzz/issues/524
+  0x0A51: 'CM2',
 
   # According to ScriptExtensions.txt, these Grantha marks may also be used in Tamil,
   # so the Indic shaper needs to know their categories.
@@ -385,8 +391,6 @@ category_overrides = {
 }
 position_overrides = {
 
-  0x0A51: 'BELOW_C', # https://github.com/harfbuzz/harfbuzz/issues/524
-
   0x0B01: 'BEFORE_SUB', # Oriya Bindu is BeforeSub in the spec.
 }
 
@@ -454,7 +458,7 @@ for k,new_cat in category_overrides.items():
   indic_data[k] = (new_cat, pos, unicode_data[2][k])
 
 # We only expect position for certain types
-positioned_categories = ('CM', 'SM', 'RS', 'H', 'M', 'MPst')
+positioned_categories = ('CM', 'CM2', 'SM', 'RS', 'H', 'M', 'MPst')
 for k, (cat, pos, block) in indic_data.items():
   if cat not in positioned_categories:
     pos = 'END'
@@ -463,7 +467,7 @@ for k, (cat, pos, block) in indic_data.items():
 # Position overrides are more complicated
 
 # Keep in sync with CONSONANT_FLAGS in the shaper
-consonant_categories = ('C', 'CS', 'Ra','CM', 'V', 'PLACEHOLDER', 'DOTTEDCIRCLE')
+consonant_categories = ('C', 'CS', 'Ra','CM', 'CM2', 'V', 'PLACEHOLDER', 'DOTTEDCIRCLE')
 matra_categories = ('M', 'MPst')
 smvd_categories = ('SM', 'SMPst', 'VD', 'A', 'Symbol')
 for k, (cat, pos, block) in indic_data.items():
@@ -554,6 +558,7 @@ short = [{
 	"PLACEHOLDER":		'GB',
 	"DOTTEDCIRCLE":		'DC',
 	"SMPst":		'SP',
+	"CM2":			'CM2',
 	"VPst":			'VR',
 	"VPre":			'VL',
 	"Robatic":		'Rt',
