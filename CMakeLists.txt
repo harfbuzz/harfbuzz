@@ -3,7 +3,10 @@ project(harfbuzz)
 
 include (GNUInstallDirs)
 
-message(WARNING "The main build system for HarfBuzz is Meson. CMake build support is community-maintained and is not actively supported by HarfBuzz developers.")
+option(HB_CMAKE_SHOW_NOTICE "Show the community-maintained notice for CMake builds" ON)
+if(HB_CMAKE_SHOW_NOTICE)
+  message(WARNING "The main build system for HarfBuzz is Meson. CMake build support is community-maintained and is not actively supported by HarfBuzz developers.")
+endif()
 
 if(POLICY CMP0063)
   cmake_policy(SET CMP0063 NEW)
