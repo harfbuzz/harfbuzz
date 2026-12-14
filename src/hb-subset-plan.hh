@@ -37,6 +37,36 @@
 #include "hb-bimap.hh"
 #include "hb-set.hh"
 
+/* Accelerators opt in only when they can provide full sanitization. */
+template<typename Face, hb_tag_t Tag>
+static hb_blob_t *
+_hb_subset_get_face_table (Face *, std::integral_constant<hb_tag_t, Tag>, hb_priority<0>) { return nullptr; }
+
+/* Allow an accelerator to handle initialization inside libharfbuzz. */
+template<typename Accel, typename Face, typename Loader>
+static auto
+_hb_subset_borrow_sanitized_table (Face *face, Loader &, hb_priority<1>)
+HB_AUTO_RETURN (Accel::borrow_sanitized_table (face))
+
+template<typename Accel, typename Face, typename Loader>
+static auto
+_hb_subset_borrow_sanitized_table (Face *, Loader &loader, hb_priority<0>)
+HB_AUTO_RETURN (loader->borrow_sanitized_table ())
+
+#define HB_OT_TABLE(Namespace, Type) \
+template<typename Face> \
+static auto _hb_subset_get_face_table (Face *face, \
+  std::integral_constant<hb_tag_t, hb_remove_pointer<decltype (face->table.Type.get ())>::tableTag>, hb_priority<1>) \
+HB_AUTO_RETURN (face->table.Type.get_blob ())
+#define HB_OT_ACCELERATOR(Namespace, Type) \
+template<typename Face> \
+static auto _hb_subset_get_face_table (Face *face, \
+  std::integral_constant<hb_tag_t, decltype (_hb_subset_borrow_sanitized_table<Namespace::Type##_accelerator_t> (face, face->table.Type, hb_prioritize))::T::tableTag>, hb_priority<1>) \
+HB_AUTO_RETURN (_hb_subset_borrow_sanitized_table<Namespace::Type##_accelerator_t> (face, face->table.Type, hb_prioritize).get_blob ())
+#include "hb-ot-face-table-list.hh"
+#undef HB_OT_ACCELERATOR
+#undef HB_OT_TABLE
+
 namespace OT {
 struct Feature;
 }
@@ -169,6 +199,16 @@ struct hb_subset_plan_t
   // whether GDEF ItemVariationStore is retained
   mutable bool has_gdef_varstore;
 
+  // whether every COLR variation region uses pinned axes only; -1 until computed
+  int colrv1_constant_after_pinning;
+
+  // whether we're doing avar2 partial instancing
+  bool has_avar2;
+
+  // see cff_budget ()
+  mutable int64_t _cff_budget = 0;
+  mutable bool _cff_budget_set = false;
+
 #define HB_SUBSET_PLAN_MEMBER(Type, Name) Type Name;
 #include "hb-subset-plan-member-list.hh"
 #undef HB_SUBSET_PLAN_MEMBER
@@ -178,8 +218,8 @@ struct hb_subset_plan_t
 
   os2_info_t os2_info;
 
-  const hb_subset_accelerator_t* accelerator;
-  hb_subset_accelerator_t* inprogress_accelerator;
+  const hb_subset_accelerator_t* accelerator = nullptr;
+  hb_subset_accelerator_t* inprogress_accelerator = nullptr;
 
  public:
 
@@ -188,34 +228,52 @@ struct hb_subset_plan_t
   {
     hb_blob_ptr_t<T> operator () (hb_subset_plan_t *plan)
     {
+      if (hb_blob_t *blob = _hb_subset_get_face_table (plan->source, std::integral_constant<hb_tag_t, T::tableTag> {}, hb_prioritize))
+	return blob;
+
       hb_lock_t lock (plan->accelerator ? &plan->accelerator->sanitized_table_cache_lock : nullptr);
 
       auto *cache = plan->accelerator ? &plan->accelerator->sanitized_table_cache : &plan->sanitized_table_cache;
       if (cache
 	  && !cache->in_error ()
 	  && cache->has (+T::tableTag)) {
-	return hb_blob_reference (cache->get (+T::tableTag).get ());
+	return cache->get (+T::tableTag).get ();
       }
 
       hb::unique_ptr<hb_blob_t> table_blob {hb_sanitize_context_t ().reference_table<T> (plan->source)};
-      hb_blob_t* ret = hb_blob_reference (table_blob.get ());
+      hb_blob_t* ret = table_blob.get ();
 
-      if (likely (cache))
-	cache->set (+T::tableTag, std::move (table_blob));
+      if (likely (cache) && cache->set (+T::tableTag, std::move (table_blob)))
+	return ret;
 
-      return ret;
+      return hb_blob_get_empty ();
     }
   };
 
+  // The source face or sanitized_table_cache owns the returned table.
   template<typename T>
   auto source_table() HB_AUTO_RETURN (source_table_loader<T> {} (this))
 
   bool in_error () const { return !successful; }
 
+  HB_INTERNAL double layout_variation_delta (unsigned var_idx);
+
   bool check_success(bool success)
   {
     successful = (successful && success);
     return successful;
+  }
+
+  /* Charstring work budget shared by every CFF / CFF2 pass of this
+   * subset; the first caller sizes it. */
+  int64_t *cff_budget (int64_t initial) const
+  {
+    if (!_cff_budget_set)
+    {
+      _cff_budget = initial;
+      _cff_budget_set = true;
+    }
+    return &_cff_budget;
   }
 
   /*
@@ -236,6 +294,18 @@ struct hb_subset_plan_t
   glyphset_gsub () const
   {
     return &_glyphset_gsub;
+  }
+
+  /*
+   * Old-to-new glyph id mapping for GSUB glyphs, through the flat
+   * array; returns HB_MAP_VALUE_INVALID for glyphs not retained.
+   */
+  inline hb_codepoint_t
+  map_gsub_glyph (hb_codepoint_t old_gid) const
+  {
+    return old_gid < glyph_map_gsub_flat.length
+	 ? glyph_map_gsub_flat.arrayZ[old_gid]
+	 : HB_MAP_VALUE_INVALID;
   }
 
   /*
@@ -328,9 +398,10 @@ remap_colrv1_delta_set_index_indices (const DeltaSetIndexMap &index_map,
                                       hb_map_t &new_deltaset_idx_varidx_map /* OUT */);
 
 
+template<typename ItemVarStore>
 HB_INTERNAL void
-generate_varstore_inner_maps (const hb_set_t& varidx_set,
-                              unsigned subtable_count,
+generate_varstore_inner_maps (const ItemVarStore &var_store,
+                              const hb_set_t& varidx_set,
                               hb_vector_t<hb_inc_bimap_t> &inner_maps /* OUT */);
 
 HB_INTERNAL bool

@@ -58,7 +58,8 @@ struct cvar
                                    hb_blob_t *blob,
                                    bool is_gvar,
                                    const hb_map_t *axes_old_index_tag_map,
-                                   TupleVariationData<>::tuple_variations_t& tuple_variations /* OUT */) const
+                                   TupleVariationData<>::tuple_variations_t& tuple_variations, /* OUT */
+                                   int64_t *budget = nullptr) const
   {
     hb_vector_t<unsigned> shared_indices;
     TupleVariationData<>::tuple_iterator_t iterator;
@@ -71,7 +72,9 @@ struct cvar
                                                           axes_old_index_tag_map,
                                                           shared_indices,
                                                           hb_array<const F2DOT14> (),
-                                                          tuple_variations);
+                                                          tuple_variations,
+                                                          nullptr, false,
+                                                          budget);
   }
 
   static bool calculate_cvt_deltas (unsigned axis_count,
@@ -79,12 +82,12 @@ struct cvar
                                     unsigned num_cvt_item,
                                     const TupleVariationData<> *tuple_var_data,
                                     const void *base,
+                                    unsigned var_data_length,
                                     hb_vector_t<float>& cvt_deltas /* OUT */)
   {
     if (!coords) return true;
     hb_vector_t<unsigned> shared_indices;
     TupleVariationData<>::tuple_iterator_t iterator;
-    unsigned var_data_length = tuple_var_data->get_size (axis_count * 2);
     hb_bytes_t var_data_bytes = hb_bytes_t (reinterpret_cast<const char*> (tuple_var_data), var_data_length);
     if (!TupleVariationData<>::get_tuple_iterator (var_data_bytes, axis_count, base,
                                                  shared_indices, &iterator))
@@ -152,10 +155,13 @@ struct cvar
     unsigned point_count = hb_blob_get_length (cvt_blob) / FWORD::static_size;
     hb_blob_destroy (cvt_blob);
 
+    int64_t budget = hb_max ((int64_t) c->source_blob->length * HB_BUDGET_SUBSET_TUPLE_POINTS_FACTOR,
+                             HB_BUDGET_SUBSET_TUPLE_POINTS_MIN);
     if (!decompile_tuple_variations (axis_count, point_count,
                                      c->source_blob, false,
                                      &(c->plan->axes_old_index_tag_map),
-                                     tuple_variations))
+                                     tuple_variations,
+                                     &budget))
       return_trace (false);
 
     optimize_scratch_t scratch;
@@ -191,8 +197,17 @@ struct cvar
       return false;
     }
 
+    /* Bound the tuple variation data by the actual cvar table length rather
+     * than trusting tupleVarCount to walk the headers; an inflated count would
+     * otherwise run get_size() off the end of the table. */
+    hb_blob_t *cvar_blob = hb_face_reference_table (plan->source, cvar::tableTag);
+    unsigned cvar_length = hb_blob_get_length (cvar_blob);
+    hb_blob_destroy (cvar_blob);
+    unsigned var_data_offset = (unsigned) ((const char *) tuple_var_data - (const char *) base);
+    unsigned var_data_length = var_data_offset < cvar_length ? cvar_length - var_data_offset : 0;
+
     if (!calculate_cvt_deltas (plan->normalized_coords.length, plan->normalized_coords.as_array (),
-                               num_cvt_item, tuple_var_data, base, cvt_deltas))
+                               num_cvt_item, tuple_var_data, base, var_data_length, cvt_deltas))
     {
       hb_blob_destroy (cvt_prime_blob);
       return false;
@@ -200,7 +215,7 @@ struct cvar
 
     FWORD *cvt_prime = (FWORD *) hb_blob_get_data_writable (cvt_prime_blob, nullptr);
     for (unsigned i = 0; i < num_cvt_item; i++)
-      cvt_prime[i] += (int) roundf (cvt_deltas[i]);
+      cvt_prime[i] = hb_clamp_to<int16_t> ((double) cvt_prime[i] + (double) roundf (cvt_deltas[i]));
     
     bool success = plan->add_table (cvt, cvt_prime_blob);
     hb_blob_destroy (cvt_prime_blob);

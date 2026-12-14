@@ -13,7 +13,8 @@ using Layout::GPOS_impl::PosLookup;
 namespace Layout {
 
 static void
-propagate_attachment_offsets (hb_glyph_position_t *pos,
+propagate_attachment_offsets (hb_buffer_t *buffer,
+                              hb_glyph_position_t *pos,
                               unsigned int len,
                               unsigned int i,
                               hb_direction_t direction,
@@ -49,9 +50,6 @@ struct GPOS : GSUBGPOS
     return_trace (GSUBGPOS::sanitize<PosLookup> (c));
   }
 
-  HB_INTERNAL bool is_blocklisted (hb_blob_t *blob,
-                                   hb_face_t *face) const;
-
   void collect_variation_indices (hb_collect_variation_indices_context_t *c) const
   {
     for (unsigned i = 0; i < GSUBGPOS::get_lookup_count (); i++)
@@ -72,7 +70,8 @@ struct GPOS : GSUBGPOS
 
 
 static void
-propagate_attachment_offsets (hb_glyph_position_t *pos,
+propagate_attachment_offsets (hb_buffer_t *buffer,
+                              hb_glyph_position_t *pos,
                               unsigned int len,
                               unsigned int i,
                               hb_direction_t direction,
@@ -94,36 +93,48 @@ propagate_attachment_offsets (hb_glyph_position_t *pos,
     return;
 
   if (pos[j].attach_chain())
-    propagate_attachment_offsets (pos, len, j, direction, nesting_level - 1);
+    propagate_attachment_offsets (buffer, pos, len, j, direction, nesting_level - 1);
 
   assert (!!(type & GPOS_impl::ATTACH_TYPE_MARK) ^ !!(type & GPOS_impl::ATTACH_TYPE_CURSIVE));
 
   if (type & GPOS_impl::ATTACH_TYPE_CURSIVE)
   {
     if (HB_DIRECTION_IS_HORIZONTAL (direction))
-      pos[i].y_offset += pos[j].y_offset;
+      pos[i].y_offset = hb_saturate_add (pos[i].y_offset, pos[j].y_offset);
     else
-      pos[i].x_offset += pos[j].x_offset;
+      pos[i].x_offset = hb_saturate_add (pos[i].x_offset, pos[j].x_offset);
   }
   else /*if (type & GPOS_impl::ATTACH_TYPE_MARK)*/
   {
-    pos[i].x_offset += pos[j].x_offset;
-    pos[i].y_offset += pos[j].y_offset;
+    if (HB_DIRECTION_IS_HORIZONTAL (direction))
+      pos[i].x_offset = hb_saturate_add (pos[i].x_offset, pos[j].x_offset);
+    else
+      pos[i].y_offset = hb_saturate_add (pos[i].y_offset, pos[j].y_offset);
 
     // i is the position of the mark; j is the base.
+    /* The base can be up to 32767 glyphs away (the range of attach_chain),
+     * and this runs once per mark, so the total work is unbounded by the
+     * font.  Charge the walk to the buffer's work budget, the same one the
+     * unsafe_to_break walk over this range uses. */
+    buffer->max_ops -= (int) (j < i ? i - j : j - i);
+    if (unlikely (buffer->max_ops < 0))
+    {
+      buffer->successful = false;
+      return;
+    }
     if (j < i)
     {
       /* This is the common case: mark follows base.
        * And currently the only way in OpenType. */
       if (HB_DIRECTION_IS_FORWARD (direction))
 	for (unsigned int k = j; k < i; k++) {
-	  pos[i].x_offset -= pos[k].x_advance;
-	  pos[i].y_offset -= pos[k].y_advance;
+	  pos[i].x_offset = hb_saturate_sub (pos[i].x_offset, pos[k].x_advance);
+	  pos[i].y_offset = hb_saturate_sub (pos[i].y_offset, pos[k].y_advance);
 	}
       else
 	for (unsigned int k = j + 1; k < i + 1; k++) {
-	  pos[i].x_offset += pos[k].x_advance;
-	  pos[i].y_offset += pos[k].y_advance;
+	  pos[i].x_offset = hb_saturate_add (pos[i].x_offset, pos[k].x_advance);
+	  pos[i].y_offset = hb_saturate_add (pos[i].y_offset, pos[k].y_advance);
 	}
     }
     else // j > i
@@ -132,13 +143,13 @@ propagate_attachment_offsets (hb_glyph_position_t *pos,
        * to a base after it in the logical order. */
       if (HB_DIRECTION_IS_FORWARD (direction))
 	for (unsigned int k = i; k < j; k++) {
-	  pos[i].x_offset += pos[k].x_advance;
-	  pos[i].y_offset += pos[k].y_advance;
+	  pos[i].x_offset = hb_saturate_add (pos[i].x_offset, pos[k].x_advance);
+	  pos[i].y_offset = hb_saturate_add (pos[i].y_offset, pos[k].y_advance);
 	}
       else
 	for (unsigned int k = i + 1; k < j + 1; k++) {
-	  pos[i].x_offset -= pos[k].x_advance;
-	  pos[i].y_offset -= pos[k].y_advance;
+	  pos[i].x_offset = hb_saturate_sub (pos[i].x_offset, pos[k].x_advance);
+	  pos[i].y_offset = hb_saturate_sub (pos[i].y_offset, pos[k].y_advance);
 	}
     }
   }
@@ -174,13 +185,13 @@ GPOS::position_finish_offsets (hb_font_t *font, hb_buffer_t *buffer)
     // https://github.com/harfbuzz/harfbuzz/issues/5514
     if (HB_DIRECTION_IS_FORWARD (direction))
     {
-      for (unsigned i = 0; i < len; i++)
+      for (unsigned i = 0; i < len && buffer->successful; i++)
 	if (pos[i].attach_chain())
-	  propagate_attachment_offsets (pos, len, i, direction);
+	  propagate_attachment_offsets (buffer, pos, len, i, direction);
     } else {
-      for (unsigned i = len; i-- > 0; )
+      for (unsigned i = len; i-- > 0 && buffer->successful; )
 	if (pos[i].attach_chain())
-	  propagate_attachment_offsets (pos, len, i, direction);
+	  propagate_attachment_offsets (buffer, pos, len, i, direction);
     }
   }
 
@@ -191,7 +202,8 @@ GPOS::position_finish_offsets (hb_font_t *font, hb_buffer_t *buffer)
      * as it gets weird otherwise. */
     for (unsigned i = 0; i < len; i++)
       if (unlikely (pos[i].y_offset))
-        pos[i].x_offset += roundf (font->slant_xy * pos[i].y_offset);
+        pos[i].x_offset = hb_clamp_to<hb_position_t> ((double) pos[i].x_offset +
+						      (double) roundf (font->slant_xy * pos[i].y_offset));
   }
 }
 

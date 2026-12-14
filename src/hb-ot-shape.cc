@@ -159,41 +159,37 @@ hb_ot_shape_planner_t::compile (hb_ot_shape_plan_t           &plan,
   bool has_gsub = !apply_morx && hb_ot_layout_has_substitution (face);
 #endif
   bool has_gpos = !disable_gpos && hb_ot_layout_has_positioning (face);
-  if (false)
-    {}
+  plan.apply_gpos = has_gpos;
 #ifndef HB_NO_AAT_SHAPE
   /* Prefer GPOS over kerx if GSUB is present;
    * https://github.com/harfbuzz/harfbuzz/issues/3008 */
-  else if (has_kerx && !(has_gsub && has_gpos))
+  if (has_kerx && !(has_gsub && has_gpos))
+  {
+    plan.apply_kerx = true;
+    plan.apply_gpos = false;
+  }
+#endif
+
+  bool needs_kerning HB_UNUSED = !has_gpos_kern || !plan.apply_gpos;
+#ifndef HB_NO_AAT_SHAPE
+  if (needs_kerning && has_kerx)
     plan.apply_kerx = true;
 #endif
-  else if (has_gpos)
-    plan.apply_gpos = true;
-
-  if (!plan.apply_kerx && (!has_gpos_kern || !plan.apply_gpos))
-  {
-    if (false) {}
-#ifndef HB_NO_AAT_SHAPE
-    else if (has_kerx)
-      plan.apply_kerx = true;
-#endif
 #ifndef HB_NO_OT_KERN
-    else if (hb_ot_layout_has_kerning (face))
-      plan.apply_kern = script_fallback_position; // Not all shapers apply legacy `kern`
+  if (needs_kerning && !plan.apply_kerx && hb_ot_layout_has_kerning (face))
+    plan.apply_kern = script_fallback_position; // Not all shapers apply legacy `kern`
 #endif
-    else {}
-  }
 
   plan.apply_fallback_kern = script_fallback_position && !(plan.apply_gpos || plan.apply_kerx || plan.apply_kern);
 
   plan.zero_marks = script_zero_marks &&
-		    !plan.apply_kerx &&
+                    (!plan.apply_kerx || plan.apply_gpos) &&
 		    (!plan.apply_kern
 #ifndef HB_NO_OT_KERN
 		     || !hb_ot_layout_has_machine_kerning (face)
 #endif
 		    );
-  plan.has_gpos_mark = !!plan.map.get_1_mask (HB_TAG ('m','a','r','k'));
+  plan.has_gpos_mark = plan.apply_gpos && plan.map.get_1_mask (HB_TAG ('m','a','r','k'));
 
   plan.adjust_mark_positioning_when_zeroing = !plan.apply_gpos &&
 					      !plan.apply_kerx &&
@@ -274,7 +270,7 @@ hb_ot_shape_plan_t::position (hb_font_t   *font,
   if (this->apply_gpos)
     map.position (this, font, buffer);
 #ifndef HB_NO_AAT_SHAPE
-  else if (this->apply_kerx)
+  if (this->apply_kerx)
     hb_aat_layout_position (this, font, buffer);
 #endif
 
@@ -376,6 +372,9 @@ hb_ot_shape_collect_features (hb_ot_shape_planner_t *planner,
       map->add_feature (horizontal_features[i]);
   else
   {
+    /* Keep a fallback mask when vertical kerning is requested. */
+    map->add_feature (HB_TAG ('v','k','r','n'), F_GLOBAL_HAS_FALLBACK, 0);
+
     /* We only apply `vert` feature. See:
      * https://github.com/harfbuzz/harfbuzz/commit/d71c0df2d17f4590d5611239577a6cb532c26528
      * https://lists.freedesktop.org/archives/harfbuzz/2013-August/003490.html */
@@ -468,7 +467,8 @@ struct hb_ot_shape_context_t
 /* Prepare */
 
 static void
-hb_set_unicode_props (hb_buffer_t *buffer)
+hb_set_unicode_props (hb_buffer_t *buffer,
+		      hb_mask_t    global_mask)
 {
   /* Implement enough of Unicode Graphemes here that shaping
    * in reverse-direction wouldn't break graphemes.  Namely,
@@ -482,6 +482,7 @@ hb_set_unicode_props (hb_buffer_t *buffer)
   hb_glyph_info_t *info = buffer->info;
   for (unsigned int i = 0; i < count; i++)
   {
+    info[i].mask = global_mask;
     _hb_glyph_info_set_unicode_props (&info[i], buffer);
 
     if (info[i].codepoint < 0x80)
@@ -519,6 +520,7 @@ hb_set_unicode_props (hb_buffer_t *buffer)
 	  _hb_unicode_is_emoji_Extended_Pictographic (info[i + 1].codepoint))
       {
 	i++;
+	info[i].mask = global_mask;
 	_hb_glyph_info_set_unicode_props (&info[i], buffer);
 	_hb_glyph_info_set_continuation (&info[i], buffer);
       }
@@ -580,12 +582,8 @@ hb_form_clusters (hb_buffer_t *buffer)
   if (!(buffer->scratch_flags & HB_BUFFER_SCRATCH_FLAG_HAS_CONTINUATIONS))
     return;
 
-  if (HB_BUFFER_CLUSTER_LEVEL_IS_GRAPHEMES (buffer->cluster_level))
-    foreach_grapheme (buffer, start, end)
-      buffer->merge_clusters (start, end);
-  else
-    foreach_grapheme (buffer, start, end)
-      buffer->unsafe_to_break (start, end);
+  foreach_grapheme (buffer, start, end)
+    buffer->merge_grapheme_clusters (start, end);
 }
 
 static void
@@ -748,16 +746,6 @@ hb_ot_shape_setup_masks_fraction (const hb_ot_shape_context_t *c)
 }
 
 static inline void
-hb_ot_shape_initialize_masks (const hb_ot_shape_context_t *c)
-{
-  hb_ot_map_t *map = &c->plan->map;
-  hb_buffer_t *buffer = c->buffer;
-
-  hb_mask_t global_mask = map->get_global_mask ();
-  buffer->reset_masks (global_mask);
-}
-
-static inline void
 hb_ot_shape_setup_masks (const hb_ot_shape_context_t *c)
 {
   hb_ot_map_t *map = &c->plan->map;
@@ -773,8 +761,11 @@ hb_ot_shape_setup_masks (const hb_ot_shape_context_t *c)
     const hb_feature_t *feature = &c->user_features[i];
     if (!(feature->start == HB_FEATURE_GLOBAL_START && feature->end == HB_FEATURE_GLOBAL_END)) {
       unsigned int shift;
-      hb_mask_t mask = map->get_mask (feature->tag, &shift);
-      buffer->set_masks (feature->value << shift, mask, feature->start, feature->end);
+      bool is_global;
+      hb_mask_t mask = map->get_mask (feature->tag, &shift, &is_global);
+      /* A later global request supersedes earlier ranges for this tag. */
+      if (!is_global)
+	buffer->set_masks (feature->value << shift, mask, feature->start, feature->end);
     }
   }
 }
@@ -916,22 +907,29 @@ hb_ot_substitute_plan (const hb_ot_shape_context_t *c)
 {
   hb_buffer_t *buffer = c->buffer;
 
-  hb_ot_layout_substitute_start (c->font, buffer);
-
-  if (c->plan->fallback_glyph_classes)
-    hb_synthesize_glyph_classes (c->buffer);
-
 #ifndef HB_NO_AAT_SHAPE
   if (unlikely (c->plan->apply_morx))
   {
+    hb_ot_layout_substitute_start (c->font, buffer);
+
+    if (c->plan->fallback_glyph_classes)
+      hb_synthesize_glyph_classes (buffer);
+
     hb_aat_layout_substitute (c->plan, c->font, c->buffer,
 			      c->user_features, c->num_user_features);
-    c->buffer->update_digest ();
+    /* The buffer digest is only used by the OT lookup-apply loop;
+     * without GPOS ahead, nothing consumes it. */
+    if (c->plan->apply_gpos)
+      c->buffer->update_digest ();
   }
   else
 #endif
   {
-    c->buffer->update_digest ();
+    hb_ot_layout_substitute_start_with_digest (c->font, buffer);
+
+    if (c->plan->fallback_glyph_classes)
+      hb_synthesize_glyph_classes (buffer);
+
     c->plan->substitute (c->font, buffer);
   }
 }
@@ -977,8 +975,8 @@ hb_ot_substitute_post (const hb_ot_shape_context_t *c)
 static inline void
 adjust_mark_offsets (hb_glyph_position_t *pos)
 {
-  pos->x_offset -= pos->x_advance;
-  pos->y_offset -= pos->y_advance;
+  pos->x_offset = hb_saturate_sub (pos->x_offset, pos->x_advance);
+  pos->y_offset = hb_saturate_sub (pos->y_offset, pos->y_advance);
 }
 
 static inline void
@@ -1179,8 +1177,7 @@ hb_ot_shape_internal (hb_ot_shape_context_t *c)
 
   _hb_buffer_allocate_unicode_vars (c->buffer);
 
-  hb_ot_shape_initialize_masks (c);
-  hb_set_unicode_props (c->buffer);
+  hb_set_unicode_props (c->buffer, c->plan->map.get_global_mask ());
   hb_insert_dotted_circle (c->buffer, c->font);
 
   hb_form_clusters (c->buffer);
@@ -1331,5 +1328,21 @@ hb_ot_shape_glyphs_closure (hb_font_t          *font,
   hb_shape_plan_destroy (shape_plan);
 }
 
+
+/**
+ * hb_ot_shape_get_buffer_format_serial:
+ *
+ * Returns the serial number of the current internal buffer format.
+ * See #HB_OT_SHAPE_BUFFER_FORMAT_SERIAL for more information.
+ *
+ * Return value: The current buffer-format serial number.
+ *
+ * Since: 13.2.0
+ **/
+unsigned int
+hb_ot_shape_get_buffer_format_serial (void)
+{
+  return HB_OT_SHAPE_BUFFER_FORMAT_SERIAL;
+}
 
 #endif

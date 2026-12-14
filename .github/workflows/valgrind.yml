@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ main ]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -15,11 +19,16 @@ jobs:
 
     steps:
     - name: Checkout
-      uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
     - name: Setup Ccache
-      uses: hendrikmuhs/ccache-action@5ebbd400eff9e74630f759d94ddd7b6c26299639 # v1.2.20
+      id: compiler-cache
+      uses: ./.github/actions/compiler-cache
+      with:
+        key: ${{ github.workflow }}-${{ runner.os }}-${{ runner.arch }}
     - name: Install Dependencies
       run: |
+        sudo rm -f /etc/apt/sources.list.d/google-chrome.list
+        sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list
         sudo apt-get update
         sudo apt install -y \
           valgrind \
@@ -28,10 +37,9 @@ jobs:
           libfreetype6-dev \
           libglib2.0-dev \
           libcairo2-dev \
-          libicu-dev \
-          libgraphite2-dev
+          libicu-dev
     - name: Setup Python
-      uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: '3.12'
     - name: Install Python Dependencies
@@ -42,3 +50,10 @@ jobs:
       run: meson compile -Cbuild
     - name: Test
       run: meson test -Cbuild -t 10 --no-suite=slow --wrap='valgrind --leak-check=full --error-exitcode=1' --print-errorlogs
+    - name: Save Compiler Cache
+      if: ${{ !cancelled() && steps.compiler-cache.outcome == 'success' }}
+      uses: ./.github/actions/save-compiler-cache
+      with:
+        key: ${{ steps.compiler-cache.outputs.key }}
+        variant: ${{ steps.compiler-cache.outputs.variant }}
+        start: ${{ steps.compiler-cache.outputs.start }}

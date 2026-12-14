@@ -29,6 +29,7 @@
 #ifndef HB_NO_SUBSET_CFF
 
 #include "hb-ot-cff-common.hh"
+#include "hb-ot-cff1-table.hh"
 #include "hb-ot-cff2-table.hh"
 #include "hb-subset-cff-common.hh"
 
@@ -45,10 +46,12 @@ using namespace CFF;
  * along with a font index remapping table
  */
 
+template <typename FDSELECT>
 bool
 hb_plan_subset_cff_fdselect (const hb_subset_plan_t *plan,
 			     unsigned int fdCount,
-			     const FDSelect &src, /* IN */
+			     const FDSELECT &src, /* IN */
+			     unsigned int src_num_glyphs,
 			     unsigned int &subset_fd_count /* OUT */,
 			     unsigned int &subset_fdselect_size /* OUT */,
 			     unsigned int &subset_fdselect_format /* OUT */,
@@ -68,7 +71,6 @@ hb_plan_subset_cff_fdselect (const hb_subset_plan_t *plan,
     /* use hb_set to determine the subset of font dicts */
     hb_set_t set;
     hb_codepoint_t prev_fd = CFF_UNDEF_CODE;
-    hb_pair_t<unsigned, hb_codepoint_t> last_range {0, 0};
     auto it = hb_iter (plan->new_to_old_gid_list);
     auto _ = *it;
     for (hb_codepoint_t gid = 0; gid < subset_num_glyphs; gid++)
@@ -84,9 +86,14 @@ hb_plan_subset_cff_fdselect (const hb_subset_plan_t *plan,
 	/* fonttools retains FDSelect & font dicts for missing glyphs. do the same */
 	old_glyph = gid;
       }
-      if (old_glyph >= last_range.second)
-	last_range = src.get_fd_range (old_glyph);
-      unsigned fd = last_range.first;
+      /* FDSelect may only cover the CharStrings glyphs; see subset_get_fd (). */
+      hb_pair_t<unsigned, hb_codepoint_t> fd_range =
+	likely (old_glyph < src_num_glyphs) ?
+	src.get_fd_range (old_glyph) :
+	hb_pair_t<unsigned, hb_codepoint_t> {0, HB_CODEPOINT_INVALID};
+      if (old_glyph < src_num_glyphs)
+	fd_range.second = hb_min (fd_range.second, src_num_glyphs);
+      unsigned fd = fd_range.first;
 
       if (fd != prev_fd)
       {
@@ -96,7 +103,7 @@ hb_plan_subset_cff_fdselect (const hb_subset_plan_t *plan,
 	fdselect_ranges.push (code_pair_t { fd, gid });
 
 	if (gid == old_glyph)
-	  gid = hb_min (_.first - 1, last_range.second - 1);
+	  gid = hb_min (_.first - 1, fd_range.second - 1);
       }
     }
 
@@ -154,6 +161,28 @@ hb_plan_subset_cff_fdselect (const hb_subset_plan_t *plan,
 
   return true;
 }
+
+template bool
+hb_plan_subset_cff_fdselect<CFF1FDSelect> (const hb_subset_plan_t *plan,
+					   unsigned int fdCount,
+					   const CFF1FDSelect &src, /* IN */
+					   unsigned int src_num_glyphs,
+					   unsigned int &subset_fd_count /* OUT */,
+					   unsigned int &subset_fdselect_size /* OUT */,
+					   unsigned int &subset_fdselect_format /* OUT */,
+					   hb_vector_t<code_pair_t> &fdselect_ranges /* OUT */,
+					   hb_inc_bimap_t &fdmap /* OUT */);
+
+template bool
+hb_plan_subset_cff_fdselect<CFF2FDSelect> (const hb_subset_plan_t *plan,
+					   unsigned int fdCount,
+					   const CFF2FDSelect &src, /* IN */
+					   unsigned int src_num_glyphs,
+					   unsigned int &subset_fd_count /* OUT */,
+					   unsigned int &subset_fdselect_size /* OUT */,
+					   unsigned int &subset_fdselect_format /* OUT */,
+					   hb_vector_t<code_pair_t> &fdselect_ranges /* OUT */,
+					   hb_inc_bimap_t &fdmap /* OUT */);
 
 template <typename FDSELECT3_4>
 static inline bool

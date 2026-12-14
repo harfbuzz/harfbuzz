@@ -40,14 +40,14 @@ using rebase_tent_result_scratch_t = hb_pair_t<rebase_tent_result_t, rebase_tent
 struct TupleVariationHeader
 {
   friend struct tuple_delta_t;
-  unsigned get_size (unsigned axis_count_times_2) const
+  size_t get_size (unsigned axis_count_times_2) const
   {
     // This function is super hot in mega-var-fonts with hundreds of masters.
     unsigned ti = tupleIndex;
     if (unlikely ((ti & (TupleIndex::EmbeddedPeakTuple | TupleIndex::IntermediateRegion))))
     {
       unsigned count = ((ti & TupleIndex::EmbeddedPeakTuple) != 0) + ((ti & TupleIndex::IntermediateRegion) != 0) * 2;
-      return min_size + count * axis_count_times_2;
+      return hb_unsigned_mul_add_saturate (count, axis_count_times_2, min_size);
     }
     return min_size;
   }
@@ -103,18 +103,31 @@ struct TupleVariationHeader
         start = hb_min (peak, 0.f);
         end = hb_max (peak, 0.f);
       }
-      axis_tuples.set (*axis_tag, Triple ((double) start, (double) peak, (double) end));
+      axis_tuples.set (*axis_tag, Triple (start, peak, end));
     }
 
     return true;
   }
 
   HB_ALWAYS_INLINE
-  double calculate_scalar (hb_array_t<const int> coords, unsigned int coord_count,
+  float calculate_scalar (hb_array_t<const int> coords, unsigned int coord_count,
 			   const hb_array_t<const F2DOT14> shared_tuples,
-			   hb_scalar_cache_t *shared_tuple_scalar_cache = nullptr) const
+			   hb_scalar_cache_t *shared_tuple_scalar_cache = (hb_scalar_cache_t *) &Null(hb_scalar_cache_t)) const
   {
     unsigned tuple_index = tupleIndex;
+    unsigned int index = tuple_index & TupleIndex::TupleIndexMask;
+
+    /* The gvar shared-tuple cache is clamped to the 12-bit tuple-index range.
+     * Only PrivatePointNumbers may accompany a cached shared-tuple index; any
+     * other flag sets a bit at or above 0x1000, making this range test fail.
+     */
+    bool plain_shared_tuple = (tuple_index & ~TupleIndex::PrivatePointNumbers) < shared_tuple_scalar_cache->length;
+    if (likely (plain_shared_tuple))
+    {
+      float scalar;
+      if (likely (shared_tuple_scalar_cache->get (index, &scalar)))
+	return scalar;
+    }
 
     const F2DOT14 *peak_tuple;
 
@@ -127,20 +140,8 @@ struct TupleVariationHeader
     }
     else
     {
-      unsigned int index = tuple_index & TupleIndex::TupleIndexMask; // Inlined for performance
-
-      float scalar;
-      if (shared_tuple_scalar_cache &&
-	  shared_tuple_scalar_cache->get (index, &scalar))
-      {
-        if (has_interm && (scalar != 0 && scalar != 1.f))
-	  shared_tuple_scalar_cache = nullptr;
-	else
-	  return (double) scalar;
-      }
-
       if (unlikely ((index + 1) * coord_count > shared_tuples.length))
-        return 0.0;
+        return 0.f;
       peak_tuple = shared_tuples.arrayZ + (coord_count * index);
 
     }
@@ -150,11 +151,13 @@ struct TupleVariationHeader
 
     if (has_interm)
     {
+      /* Intermediate regions belong to this tuple, not the shared peak. */
+      shared_tuple_scalar_cache = nullptr;
       start_tuple = get_start_tuple (coord_count);
       end_tuple = get_end_tuple (coord_count);
     }
 
-    double scalar = 1.0;
+    float scalar = 1.f;
 #ifndef HB_OPTIMIZE_SIZE
 #if HB_FAST_NUM_ACCESS
     bool skip = coord_count >= 16;
@@ -180,28 +183,27 @@ struct TupleVariationHeader
       if (!peak) continue;
 
       int v = coords[i];
-      if (!v) { scalar = 0.0; break; }
+      if (!v) { scalar = 0.f; break; }
       if (v == peak) continue;
 
       if (has_interm)
       {
-	shared_tuple_scalar_cache = nullptr;
         int start = start_tuple[i].to_int ();
         int end = end_tuple[i].to_int ();
         if (unlikely (start > peak || peak > end ||
                       (start < 0 && end > 0 && peak))) continue;
-        if (v < start || v > end) { scalar = 0.0; break; }
+        if (v < start || v > end) { scalar = 0.f; break; }
         if (v < peak)
-        { if (peak != start) scalar *= (double) (v - start) / (peak - start); }
+        { if (peak != start) scalar *= (float) (v - start) / (peak - start); }
         else
-        { if (peak != end) scalar *= (double) (end - v) / (end - peak); }
+        { if (peak != end) scalar *= (float) (end - v) / (end - peak); }
       }
-      else if (v < hb_min (0, peak) || v > hb_max (0, peak)) { scalar = 0.0; break; }
+      else if (v < hb_min (0, peak) || v > hb_max (0, peak)) { scalar = 0.f; break; }
       else
-        scalar *= (double) v / peak;
+        scalar *= (float) v / peak;
     }
     if (shared_tuple_scalar_cache)
-      shared_tuple_scalar_cache->set (get_index (), scalar);
+      shared_tuple_scalar_cache->set (index, scalar);
     return scalar;
   }
 
@@ -209,6 +211,7 @@ struct TupleVariationHeader
   bool   has_intermediate () const { return tupleIndex & TupleIndex::IntermediateRegion; }
   bool has_private_points () const { return tupleIndex & TupleIndex::PrivatePointNumbers; }
   unsigned      get_index () const { return tupleIndex & TupleIndex::TupleIndexMask; }
+  static constexpr unsigned max_shared_tuple_count = 0x1000u;
 
   protected:
   struct TupleIndex : HBUINT16
@@ -268,6 +271,9 @@ struct optimize_scratch_t
   hb_vector_t<unsigned char> point_data;
   hb_vector_t<unsigned char> deltas_data;
   hb_vector_t<int> rounded_deltas;
+
+  /* What splitting tuples may still cost; see HB_BUDGET_INSTANCER_*. */
+  int64_t budget = HB_BUDGET_INSTANCER_MIN;
 };
 
 struct tuple_delta_t
@@ -317,17 +323,22 @@ struct tuple_delta_t
     return *this;
   }
 
-  void copy_from (const tuple_delta_t& o, hb_alloc_pool_t *pool = nullptr)
+  bool copy_from (const tuple_delta_t& o, hb_alloc_pool_t *pool = nullptr)
   {
     axis_tuples = o.axis_tuples;
-    indices.duplicate_vector_from_pool (pool, o.indices);
-    deltas_x.duplicate_vector_from_pool (pool, o.deltas_x);
-    deltas_y.duplicate_vector_from_pool (pool, o.deltas_y);
-    compiled_tuple_header.duplicate_vector_from_pool (pool, o.compiled_tuple_header);
-    compiled_deltas.duplicate_vector_from_pool (pool, o.compiled_deltas);
-    compiled_peak_coords.duplicate_vector_from_pool (pool, o.compiled_peak_coords);
-    compiled_interm_coords.duplicate_vector_from_pool (pool, o.compiled_interm_coords);
+    return !axis_tuples.in_error () &&
+	   indices.duplicate_vector_from_pool (pool, o.indices) &&
+	   deltas_x.duplicate_vector_from_pool (pool, o.deltas_x) &&
+	   deltas_y.duplicate_vector_from_pool (pool, o.deltas_y) &&
+	   compiled_tuple_header.duplicate_vector_from_pool (pool, o.compiled_tuple_header) &&
+	   compiled_deltas.duplicate_vector_from_pool (pool, o.compiled_deltas) &&
+	   compiled_peak_coords.duplicate_vector_from_pool (pool, o.compiled_peak_coords) &&
+	   compiled_interm_coords.duplicate_vector_from_pool (pool, o.compiled_interm_coords);
   }
+
+  /* Budget cost of a copy of this tuple. */
+  unsigned get_cost () const
+  { return HB_BUDGET_32 + HB_BUDGET_8 * axis_tuples.get_population () + HB_BUDGET_1 * indices.length; }
 
   void remove_axis (hb_tag_t axis_tag)
   { axis_tuples.del (axis_tag); }
@@ -399,15 +410,22 @@ struct tuple_delta_t
       return;
     }
 
-    if ((tent->minimum < 0.0 && tent->maximum > 0.0) ||
+    if ((tent->minimum < 0.f && tent->maximum > 0.f) ||
         !(tent->minimum <= tent->middle && tent->middle <= tent->maximum))
       return;
 
-    if (tent->middle == 0.0)
+    if (tent->middle == 0.f)
     {
       out.push (std::move (*this));
       return;
     }
+
+    if (!axis_limit.is_point () &&
+        !(-1.f <= axis_limit.minimum &&
+          axis_limit.minimum <= axis_limit.middle &&
+          axis_limit.middle <= axis_limit.maximum &&
+          axis_limit.maximum <= +1.f))
+      return;
 
     rebase_tent_result_t &solutions = scratch.first;
     rebase_tent (*tent, axis_limit, axis_triple_distances, solutions, scratch.second);
@@ -417,7 +435,13 @@ struct tuple_delta_t
 
       tuple_delta_t new_var;
       if (i < solutions.length - 1)
-	new_var.copy_from (*this, pool);
+      {
+	if (unlikely (!new_var.copy_from (*this, pool)))
+	{
+	  out.ensure_error ();
+	  return;
+	}
+      }
       else
 	new_var = std::move (*this);
 
@@ -597,7 +621,7 @@ struct tuple_delta_t
     for (unsigned i = 0; i < point_indices.length; i++)
     {
       if (!point_indices[i]) continue;
-      rounded_deltas.arrayZ[j++] = (int) roundf (x_deltas.arrayZ[i]);
+      rounded_deltas.arrayZ[j++] = hb_clamp_to<int> (roundf ((double) x_deltas.arrayZ[i]));
     }
     rounded_deltas.resize (j);
 
@@ -622,7 +646,7 @@ struct tuple_delta_t
       for (unsigned idx = 0; idx < point_indices.length; idx++)
       {
         if (!point_indices[idx]) continue;
-        int rounded_delta = (int) roundf (y_deltas.arrayZ[idx]);
+        int rounded_delta = hb_clamp_to<int> (roundf ((double) y_deltas.arrayZ[idx]));
 
         if (j >= rounded_deltas.length) return false;
 
@@ -703,14 +727,14 @@ struct tuple_delta_t
         {
           i = next_index (i, start_point, end_point);
           if (i == next) break;
-          deltas_x.arrayZ[i] = infer_delta ((double) orig_points.arrayZ[i].x,
-                                            (double) orig_points.arrayZ[prev].x,
-                                            (double) orig_points.arrayZ[next].x,
-                                            (double) deltas_x.arrayZ[prev], (double) deltas_x.arrayZ[next]);
-          deltas_y.arrayZ[i] = infer_delta ((double) orig_points.arrayZ[i].y,
-                                            (double) orig_points.arrayZ[prev].y,
-                                            (double) orig_points.arrayZ[next].y,
-                                            (double) deltas_y.arrayZ[prev], (double) deltas_y.arrayZ[next]);
+          deltas_x.arrayZ[i] = infer_delta (orig_points.arrayZ[i].x,
+                                            orig_points.arrayZ[prev].x,
+                                            orig_points.arrayZ[next].x,
+                                            deltas_x.arrayZ[prev], deltas_x.arrayZ[next]);
+          deltas_y.arrayZ[i] = infer_delta (orig_points.arrayZ[i].y,
+                                            orig_points.arrayZ[prev].y,
+                                            orig_points.arrayZ[next].y,
+                                            deltas_y.arrayZ[prev], deltas_y.arrayZ[next]);
           inferred_idxes.add (i);
           if (--unref_count == 0) goto no_more_gaps;
         }
@@ -727,8 +751,8 @@ struct tuple_delta_t
       {
         if (!inferred_idxes.has (i))
         {
-          deltas_x.arrayZ[i] = 0.0;
-          deltas_y.arrayZ[i] = 0.0;
+          deltas_x.arrayZ[i] = 0.f;
+          deltas_y.arrayZ[i] = 0.f;
         }
         indices[i] = true;
       }
@@ -756,8 +780,8 @@ struct tuple_delta_t
 
     for (unsigned i = 0; i < count; i++)
     {
-      rounded_x_deltas.arrayZ[i] = (int) roundf (deltas_x.arrayZ[i]);
-      rounded_y_deltas.arrayZ[i] = (int) roundf (deltas_y.arrayZ[i]);
+      rounded_x_deltas.arrayZ[i] = hb_clamp_to<int> (roundf ((double) deltas_x.arrayZ[i]));
+      rounded_y_deltas.arrayZ[i] = hb_clamp_to<int> (roundf ((double) deltas_y.arrayZ[i]));
     }
 
     if (!iup_delta_optimize (contour_points, rounded_x_deltas, rounded_y_deltas, opt_indices, scratch.iup, tolerance))
@@ -899,16 +923,16 @@ struct tuple_delta_t
     return compiled_points.resize_dirty  (pos);
   }
 
-  static double infer_delta (double target_val, double prev_val, double next_val, double prev_delta, double next_delta)
+  static float infer_delta (float target_val, float prev_val, float next_val, float prev_delta, float next_delta)
   {
     if (prev_val == next_val)
-      return (prev_delta == next_delta) ? prev_delta : 0.0;
+      return (prev_delta == next_delta) ? prev_delta : 0.f;
     else if (target_val <= hb_min (prev_val, next_val))
       return (prev_val < next_val) ? prev_delta : next_delta;
     else if (target_val >= hb_max (prev_val, next_val))
       return (prev_val > next_val) ? prev_delta : next_delta;
 
-    double r = (target_val - prev_val) / (next_val - prev_val);
+    float r = (target_val - prev_val) / (next_val - prev_val);
     return prev_delta + r * (next_delta - prev_delta);
   }
 
@@ -927,14 +951,16 @@ struct TupleVariationData
     return_trace (c->check_struct (this));
   }
 
-  unsigned get_size (unsigned axis_count_times_2) const
+  size_t get_size (unsigned axis_count_times_2) const
   {
-    unsigned total_size = min_size;
+    size_t total_size = min_size;
     unsigned count = tupleVarCount.get_count ();
     const TupleVariationHeader *tuple_var_header = &(get_tuple_var_header());
     for (unsigned i = 0; i < count; i++)
     {
-      total_size += tuple_var_header->get_size (axis_count_times_2) + tuple_var_header->get_data_size ();
+      total_size = hb_unsigned_add_saturate (total_size,
+					     tuple_var_header->get_size (axis_count_times_2),
+					     (size_t) tuple_var_header->get_data_size ());
       tuple_var_header = &tuple_var_header->get_next (axis_count_times_2);
     }
 
@@ -1001,7 +1027,8 @@ struct TupleVariationData
                                      const hb_vector_t<unsigned> &shared_indices,
                                      const hb_array_t<const F2DOT14> shared_tuples,
 				     hb_alloc_pool_t *pool = nullptr,
-                                     bool is_composite_glyph = false)
+                                     bool is_composite_glyph = false,
+                                     int64_t *budget = nullptr)
     {
       hb_vector_t<unsigned> private_indices;
       hb_vector_t<int> deltas_x;
@@ -1040,6 +1067,11 @@ struct TupleVariationData
             return false;
         }
 
+        /* Every tuple is expanded to point_count entries, however few
+         * points it names; charge that to the table budget, if any. */
+        if (budget && unlikely (!hb_budget_spend (*budget, HB_BUDGET_1, point_count)))
+          return false;
+
         tuple_delta_t var;
         var.axis_tuples = std::move (axis_tuples);
         if (unlikely (!var.indices.allocate_from_pool (pool, point_count) ||
@@ -1069,6 +1101,7 @@ struct TupleVariationData
                                     const hb_vector_t<hb_hashmap_t<hb_tag_t, Triple>>& regions,
                                     const hb_map_t& axes_old_index_tag_map,
                                     unsigned& item_count,
+                                    unsigned& num_tuple_axes,
                                     const hb_inc_bimap_t* inner_map = nullptr)
     {
       /* NULL offset, to keep original varidx valid, just return */
@@ -1083,8 +1116,31 @@ struct TupleVariationData
       unsigned row_size = var_data.get_row_size ();
       const HBUINT8 *delta_bytes = var_data.get_delta_bytes ();
 
+      /* region index -> index of its tuple in tuple_vars */
+      hb_map_t region_tuple_map;
       for (unsigned r = 0; r < num_regions; r++)
       {
+        unsigned region_index = var_data.get_region_index (r);
+        if (region_index >= regions.length) return false;
+
+        /* A region the VarData references again adds its deltas to the
+         * tuple it already has, as merge_tuple_variations () would do,
+         * instead of getting another copy of the region's axes. */
+        hb_codepoint_t *tuple_index;
+        if (region_tuple_map.has (region_index, &tuple_index))
+        {
+          tuple_delta_t& tuple = tuple_vars.arrayZ[*tuple_index];
+          for (unsigned i = 0; i < item_count; i++)
+            tuple.deltas_x.arrayZ[i] += var_data.get_item_delta_fast (inner_map ? inner_map->backward (i) : i,
+                                                                      r, delta_bytes, row_size);
+          continue;
+        }
+
+        /* Each tuple copies its region's axes; charge them before copying. */
+        const hb_hashmap_t<hb_tag_t, Triple>& region = regions.arrayZ[region_index];
+        num_tuple_axes += region.get_population ();
+        if (unlikely (num_tuple_axes > HB_VARSTORE_MAX_TUPLE_AXES)) return false;
+
         /* In VarData, deltas are organized in rows, convert them into
          * column(region) based tuples, resize deltas_x first */
         tuple_delta_t tuple;
@@ -1099,27 +1155,24 @@ struct TupleVariationData
                                                                    r, delta_bytes, row_size);
         }
 
-        unsigned region_index = var_data.get_region_index (r);
-        if (region_index >= regions.length) return false;
-        tuple.axis_tuples = regions.arrayZ[region_index];
+        tuple.axis_tuples = region;
 
+        if (unlikely (!region_tuple_map.set (region_index, tuple_vars.length))) return false;
         tuple_vars.push (std::move (tuple));
       }
       return !tuple_vars.in_error ();
     }
 
     private:
-    static int _cmp_axis_tag (const void *pa, const void *pb)
-    {
-      const hb_tag_t *a = (const hb_tag_t*) pa;
-      const hb_tag_t *b = (const hb_tag_t*) pb;
-      return (int)(*a) - (int)(*b);
-    }
-
     bool change_tuple_variations_axis_limits (const hb_hashmap_t<hb_tag_t, Triple>& normalized_axes_location,
                                               const hb_hashmap_t<hb_tag_t, TripleDistances>& axes_triple_distances,
+					      int64_t &budget,
 					      hb_alloc_pool_t *pool = nullptr)
     {
+      /* Splitting below may grow the tuples this much. */
+      for (const tuple_delta_t& var : tuple_vars)
+	budget += (int64_t) var.get_cost () * HB_BUDGET_INSTANCER_FACTOR;
+
       /* sort axis_tag/axis_limits, make result deterministic */
       hb_vector_t<hb_tag_t> axis_tags;
       if (!axis_tags.alloc (normalized_axes_location.get_population ()))
@@ -1131,13 +1184,13 @@ struct TupleVariationData
       rebase_tent_result_scratch_t scratch;
       hb_vector_t<tuple_delta_t> out;
 
-      axis_tags.qsort (_cmp_axis_tag);
+      axis_tags.qsort (_hb_cmp_operator<hb_tag_t, hb_tag_t>);
       for (auto axis_tag : axis_tags)
       {
         Triple *axis_limit;
         if (!normalized_axes_location.has (axis_tag, &axis_limit))
           return false;
-        TripleDistances axis_triple_distances{1.0, 1.0};
+        TripleDistances axis_triple_distances{1.f, 1.f};
         if (axes_triple_distances.has (axis_tag))
           axis_triple_distances = axes_triple_distances.get (axis_tag);
 
@@ -1146,7 +1199,11 @@ struct TupleVariationData
         {
 	  // This may move var out.
 	  var.change_tuple_var_axis_limit (axis_tag, *axis_limit, axis_triple_distances, out, scratch, pool);
+          if (unlikely (out.in_error ())) return false;
           if (!out) continue;
+
+	  if (unlikely (!hb_budget_spend (budget, out.arrayZ[0].get_cost (), out.length - 1)))
+	    return false;
 
           unsigned new_len = new_vars.length + out.length;
 
@@ -1283,6 +1340,22 @@ struct TupleVariationData
     }
 
     public:
+    /* avar2 partial-instancing culling: drop tuples whose region a partial
+     * instance can never reach (hb_subset_plan_t::avar2_reachable_ranges). */
+    void cull_unreachable (const hb_hashmap_t<hb_tag_t, Triple> &reachable_ranges)
+    {
+      unsigned j = 0;
+      for (unsigned i = 0; i < tuple_vars.length; i++)
+      {
+	if (_hb_avar2_region_is_dead (tuple_vars.arrayZ[i].axis_tuples, reachable_ranges))
+	  continue;
+	if (i != j)
+	  tuple_vars.arrayZ[j] = std::move (tuple_vars.arrayZ[i]);
+	j++;
+      }
+      tuple_vars.shrink (j);
+    }
+
     bool instantiate (const hb_hashmap_t<hb_tag_t, Triple>& normalized_axes_location,
                       const hb_hashmap_t<hb_tag_t, TripleDistances>& axes_triple_distances,
 		      optimize_scratch_t &scratch,
@@ -1291,7 +1364,7 @@ struct TupleVariationData
                       bool optimize = false)
     {
       if (!tuple_vars) return true;
-      if (!change_tuple_variations_axis_limits (normalized_axes_location, axes_triple_distances, pool))
+      if (!change_tuple_variations_axis_limits (normalized_axes_location, axes_triple_distances, scratch.budget, pool))
         return false;
       /* compute inferred deltas only for gvar */
       if (contour_points)
@@ -1308,7 +1381,17 @@ struct TupleVariationData
       if (!merge_tuple_variations (optimize ? contour_points : nullptr))
         return false;
 
-      if (optimize && !iup_optimize (*contour_points, scratch)) return false;
+      if (optimize)
+      {
+        /* Match the integer contour base serialized to glyf when selecting
+         * IUP references. Keep the four phantom points unrounded. */
+        for (unsigned i = 0; i + 4 < contour_points->length; i++)
+        {
+          contour_points->arrayZ[i].x = roundf (contour_points->arrayZ[i].x);
+          contour_points->arrayZ[i].y = roundf (contour_points->arrayZ[i].y);
+        }
+        if (!iup_optimize (*contour_points, scratch)) return false;
+      }
       return !tuple_vars.in_error ();
     }
 
@@ -1504,6 +1587,105 @@ struct TupleVariationData
 
   bool has_shared_point_numbers () const { return tupleVarCount.has_shared_point_numbers (); }
 
+  /* avar2 partial-instancing culling: rewrite this tuple variation data,
+   * dropping TupleVariations whose region a partial instance can never
+   * reach (see hb_subset_plan_t::avar2_reachable_ranges). On success with
+   * *changed set, out contains the rewritten data — possibly empty, when
+   * every tuple died. Keeps the original data (*changed stays false) when
+   * nothing is culled or the data is malformed. Returns false only on
+   * allocation failure. */
+  bool cull_tuple_variations (hb_bytes_t var_data_bytes,
+			      unsigned axis_count,
+			      hb_array_t<const F2DOT14> shared_tuples,
+			      const hb_map_t *axes_old_index_tag_map,
+			      const hb_hashmap_t<hb_tag_t, Triple> &reachable_ranges,
+			      hb_vector_t<char> &out /* OUT */,
+			      bool *changed /* OUT */) const
+  {
+    *changed = false;
+
+    hb_vector_t<unsigned int> shared_indices;
+    tuple_iterator_t iterator;
+    if (!get_tuple_iterator (var_data_bytes, axis_count, this,
+			     shared_indices, &iterator))
+      return true; /* no tuples or malformed: keep original */
+
+    const char *bytes_start = var_data_bytes.arrayZ;
+    const char *bytes_end = bytes_start + var_data_bytes.length;
+    const char *serialized_base = (const char *) &(this+data);
+    const char *shared_points_end = (const char *) iterator.get_serialized_data ();
+    if (unlikely (serialized_base < bytes_start || serialized_base > bytes_end ||
+		  shared_points_end < serialized_base || shared_points_end > bytes_end))
+      return true;
+
+    struct kept_tuple_t
+    {
+      const char *header;
+      unsigned header_size;
+      const char *data;
+      unsigned data_size;
+    };
+    hb_vector_t<kept_tuple_t> kept;
+    unsigned total = 0;
+    unsigned kept_headers_size = 0, kept_data_size = 0;
+    do
+    {
+      const TupleVariationHeader *header = iterator.current_tuple;
+      unsigned header_size = header->get_size (axis_count * 2);
+      unsigned data_size = header->get_data_size ();
+      const char *tuple_data = (const char *) iterator.get_serialized_data ();
+      if (unlikely (tuple_data < serialized_base ||
+		    data_size > (unsigned) (bytes_end - tuple_data)))
+	return true; /* malformed: keep original */
+
+      hb_hashmap_t<hb_tag_t, Triple> axis_tuples;
+      if (!header->unpack_axis_tuples (axis_count, shared_tuples,
+				       axes_old_index_tag_map, axis_tuples))
+	return true;
+
+      total++;
+      if (!_hb_avar2_region_is_dead (axis_tuples, reachable_ranges))
+      {
+	kept.push (kept_tuple_t {(const char *) header, header_size,
+				 tuple_data, data_size});
+	kept_headers_size += header_size;
+	kept_data_size += data_size;
+      }
+    } while (iterator.move_to_next ());
+
+    if (unlikely (kept.in_error ())) return false;
+    if (kept.length == total) return true; /* nothing to cull */
+
+    *changed = true;
+    if (!kept.length) return true; /* everything culled: no variation data */
+
+    unsigned shared_points_size = shared_points_end - serialized_base;
+    unsigned data_offset = min_size + kept_headers_size;
+    unsigned new_size = data_offset + shared_points_size + kept_data_size;
+    if (unlikely (!out.resize (new_size)))
+      return false;
+
+    TupleVariationData *out_data = (TupleVariationData *) out.arrayZ;
+    out_data->tupleVarCount = (uint16_t) (kept.length |
+					  (has_shared_point_numbers () ? 0x8000u : 0u));
+    out_data->data = data_offset;
+
+    char *p = out.arrayZ + min_size;
+    for (const auto &t : kept)
+    {
+      hb_memcpy (p, t.header, t.header_size);
+      p += t.header_size;
+    }
+    hb_memcpy (p, serialized_base, shared_points_size);
+    p += shared_points_size;
+    for (const auto &t : kept)
+    {
+      hb_memcpy (p, t.data, t.data_size);
+      p += t.data_size;
+    }
+    return true;
+  }
+
   static bool decompile_points (const HBUINT8 *&p /* IN/OUT */,
 				hb_vector_t<unsigned int> &points /* OUT */,
 				const HBUINT8 *end)
@@ -1577,7 +1759,8 @@ struct TupleVariationData
                                    const hb_array_t<const F2DOT14> shared_tuples,
                                    tuple_variations_t& tuple_variations, /* OUT */
 				   hb_alloc_pool_t *pool = nullptr,
-                                   bool is_composite_glyph = false) const
+                                   bool is_composite_glyph = false,
+                                   int64_t *budget = nullptr) const
   {
     return tuple_variations.create_from_tuple_var_data (iterator, tupleVarCount,
                                                         point_count, is_gvar,
@@ -1585,7 +1768,8 @@ struct TupleVariationData
                                                         shared_indices,
                                                         shared_tuples,
 							pool,
-                                                        is_composite_glyph);
+                                                        is_composite_glyph,
+                                                        budget);
   }
 
   bool serialize (hb_serialize_context_t *c,
@@ -1700,17 +1884,157 @@ struct item_variations_t
   const hb_map_t& get_varidx_map () const
   { return varidx_map; }
 
+  bool add_vardata_encoding_for_testing (hb_vector_t<const hb_vector_t<int>*> &&rows,
+                                         unsigned num_cols)
+  {
+    encodings.push (delta_row_encoding_t (std::move (rows), num_cols));
+    return !encodings.in_error ();
+  }
+
+  bool compile_varidx_map_for_testing (const hb_hashmap_t<unsigned, const hb_vector_t<int>*>& front_mapping)
+  { return compile_varidx_map (front_mapping); }
+
   bool instantiate (const ItemVariationStore& varStore,
                     const hb_subset_plan_t *plan,
                     bool optimize=true,
                     bool use_no_variation_idx=true,
-                    const hb_array_t <const hb_inc_bimap_t> inner_maps = hb_array_t<const hb_inc_bimap_t> ())
+                    const hb_array_t <const hb_inc_bimap_t> inner_maps = hb_array_t<const hb_inc_bimap_t> (),
+                    bool layout_conditions = false)
   {
     if (!create_from_item_varstore (varStore, plan->axes_old_index_tag_map, inner_maps))
       return false;
-    if (!instantiate_tuple_vars (plan->axes_location, plan->axes_triple_distances))
+    /* avar2 partial instancing: cull unreachable regions. */
+    if (plan->has_avar2 && plan->avar2_reachable_ranges.get_population ())
+      for (tuple_variations_t& tuple_vars : vars)
+	tuple_vars.cull_unreachable (plan->avar2_reachable_ranges);
+    if (!instantiate_tuple_vars (plan->axes_location, plan->axes_triple_distances,
+                                 !layout_conditions))
+      return false;
+    if (layout_conditions &&
+        (!instantiate_condition_values (plan, varStore) || !build_region_list ()))
       return false;
     return as_item_varstore (optimize, use_no_variation_idx);
+  }
+
+  bool instantiate_condition_values (const hb_subset_plan_t *plan,
+                                      const ItemVariationStore &varStore)
+  {
+    // GDEF serialization can be retried; always start from the source values.
+    auto &condition_map = plan->layout_condition_idx_value_map;
+    condition_map.clear ();
+    if (!plan->layout_condition_values) return true;
+    using condition_value_t = hb_pair_t<uintptr_t, hb_pair_t<unsigned, int>>;
+    hb_vector_t<condition_value_t> conditions;
+    for (auto condition : plan->layout_condition_values.iter ())
+      conditions.push (condition);
+    if (unlikely (conditions.in_error ())) return false;
+    // Row order must not depend on the addresses of the source conditions.
+    conditions.qsort ([] (const condition_value_t &a, const condition_value_t &b) {
+      if (a.second.first != b.second.first)
+        return a.second.first < b.second.first ? -1 : 1;
+      return a.second.second < b.second.second ? -1 :
+             a.second.second > b.second.second ? 1 : 0;
+    });
+    hb_map_t outer_map;
+    unsigned new_outer = 0;
+    for (unsigned i = 0; i < plan->gdef_varstore_inner_maps.length; i++)
+      if (plan->gdef_varstore_inner_maps[i].get_population ())
+        if (!outer_map.set (i, new_outer++)) return false;
+    for (auto condition : conditions)
+    {
+      unsigned old_idx = condition.second.first;
+      double value = condition.second.second +
+                     varStore.get_delta<double> (old_idx, plan->normalized_coords.as_array ());
+      unsigned old_outer = old_idx >> 16;
+      if (!outer_map.has (old_outer))
+        continue;
+      unsigned outer = outer_map.get (old_outer);
+      unsigned inner = plan->gdef_varstore_inner_maps[old_outer].get (old_idx & 0xFFFF);
+      unsigned idx = (outer << 16) | inner;
+      if (outer >= vars.length || inner >= var_data_num_rows[outer])
+        continue;
+
+      double maximum = fabs ((double) value);
+      bool variable = false;
+      for (const tuple_delta_t &tuple : vars[outer].tuple_vars)
+      {
+        if (unlikely (inner >= tuple.deltas_x.length)) return false;
+        float delta = tuple.deltas_x[inner];
+        variable |= delta != 0.f;
+        maximum = hb_max (maximum, fabs ((double) delta));
+      }
+      if (!variable)
+      {
+        if (!condition_map.set (condition.first,
+                                hb_pair (unsigned (VarIdx::NO_VARIATION), int (value > 0))))
+          return false;
+        continue;
+      }
+
+      double scale = 1.;
+      while (maximum * scale > INT_MAX)
+        scale *= .5;
+      // Positive rescaling preserves the Boolean boundary. Prefer exact
+      // integers, otherwise use the available 32-bit precision.
+      while (maximum * scale * 2 <= INT_MAX)
+      {
+        bool integral = (double) value * scale == round ((double) value * scale);
+        for (const tuple_delta_t &tuple : vars[outer].tuple_vars)
+          integral &= (double) tuple.deltas_x[inner] * scale ==
+                      round ((double) tuple.deltas_x[inner] * scale);
+        if (integral) break;
+        scale *= 2;
+      }
+      int default_value = (int) round ((double) value * scale);
+      if (scale != 1. || default_value < -32768 || default_value > 32767)
+      {
+        // A condition may share its row with a positioning value. Give it a
+        // private copy before integer rounding discards fractional deltas.
+        tuple_variations_t private_row;
+        for (const tuple_delta_t &tuple : vars[outer].tuple_vars)
+        {
+          if (!tuple.deltas_x[inner]) continue;
+          tuple_delta_t copy;
+          copy.axis_tuples = tuple.axis_tuples;
+          copy.indices.push (true);
+          copy.deltas_x.push ((float) round ((double) tuple.deltas_x[inner] * scale));
+          if (unlikely (copy.axis_tuples.in_error () || copy.indices.in_error () ||
+                        copy.deltas_x.in_error ())) return false;
+          private_row.tuple_vars.push (std::move (copy));
+        }
+        if (unlikely (vars.length >= 0xFFFFu)) return false;
+        if (unlikely (private_row.tuple_vars.in_error ())) return false;
+        idx = vars.length << 16;
+        vars.push (std::move (private_row));
+        var_data_num_rows.push (1);
+        if (unlikely (vars.in_error () || var_data_num_rows.in_error ())) return false;
+        if (default_value < -32768 || default_value > 32767)
+        {
+          // Keep the Boolean result in the int16 default: no deltas apply
+          // at the default instance. A neutral region carries the excess.
+          // Each part is exact in float; integer row assembly adds them
+          // before serialization, preserving all 32 bits of the bias.
+          int bias = default_value - hb_clamp (default_value, -32768, 32767);
+          default_value -= bias;
+          int high = bias / 65536 * 65536;
+          int parts[] = {high, bias - high};
+          for (int part : parts)
+          {
+            if (!part) continue;
+            unsigned count = vars[idx >> 16].tuple_vars.length;
+            add_tuple (idx >> 16, hb_hashmap_t<hb_tag_t, Triple> (),
+                       0, part, 1);
+            const auto &tuples = vars[idx >> 16].tuple_vars;
+            if (unlikely (tuples.in_error () || tuples.length != count + 1 ||
+                          tuples.tail ().indices.in_error () ||
+                          tuples.tail ().deltas_x.in_error ())) return false;
+          }
+        }
+      }
+      if (!condition_map.set (condition.first, hb_pair (idx, default_value)))
+        return false;
+    }
+    return !condition_map.in_error ();
   }
 
   /* keep below APIs public only for unit test: test-item-varstore */
@@ -1727,6 +2051,7 @@ struct item_variations_t
     if (!vars.alloc (num_var_data) ||
         !var_data_num_rows.alloc (num_var_data)) return false;
 
+    unsigned num_tuple_axes = 0;
     for (unsigned i = 0; i < num_var_data; i++)
     {
       if (inner_maps && !inner_maps.arrayZ[i].get_population ())
@@ -1737,6 +2062,7 @@ struct item_variations_t
                                                       orig_region_list,
                                                       axes_old_index_tag_map,
                                                       item_count,
+                                                      num_tuple_axes,
                                                       inner_maps ? &(inner_maps.arrayZ[i]) : nullptr))
         return false;
 
@@ -1747,15 +2073,75 @@ struct item_variations_t
   }
 
   bool instantiate_tuple_vars (const hb_hashmap_t<hb_tag_t, Triple>& normalized_axes_location,
-                               const hb_hashmap_t<hb_tag_t, TripleDistances>& axes_triple_distances)
+                               const hb_hashmap_t<hb_tag_t, TripleDistances>& axes_triple_distances,
+                               bool build_regions = true)
   {
     optimize_scratch_t scratch;
     for (tuple_variations_t& tuple_vars : vars)
       if (!tuple_vars.instantiate (normalized_axes_location, axes_triple_distances, scratch))
         return false;
 
-    if (!build_region_list ()) return false;
-    return true;
+    return !build_regions || build_region_list ();
+  }
+
+  /* Add a new VarData subtable. Returns outer index. */
+  unsigned add_vardata (unsigned item_count)
+  {
+    vars.push (tuple_variations_t ());
+    var_data_num_rows.push (item_count);
+    return vars.length - 1;
+  }
+
+  /* Get item count for a VarData subtable. */
+  unsigned get_item_count (unsigned outer) const
+  { return outer < var_data_num_rows.length ? var_data_num_rows[outer] : 0; }
+
+  /* Duplicate the delta row at position inner within VarData subtable outer,
+   * appending the copy as a new item. Used to give an axis a private copy of
+   * a delta row that avar2's VarIdxMap shares between several axes, before
+   * per-axis offset-compensation deltas are written into it. Returns the new
+   * inner index, or (unsigned) -1 on failure. */
+  unsigned duplicate_row (unsigned outer, unsigned inner)
+  {
+    if (unlikely (outer >= vars.length ||
+                  inner >= var_data_num_rows[outer] ||
+                  var_data_num_rows[outer] >= 0xFFFFu))
+      return (unsigned) -1;
+    for (tuple_delta_t& tuple : vars[outer].tuple_vars)
+    {
+      if (unlikely (inner >= tuple.deltas_x.length ||
+                    inner >= tuple.indices.length))
+        return (unsigned) -1;
+      tuple.indices.push (tuple.indices.arrayZ[inner]);
+      tuple.deltas_x.push (tuple.deltas_x.arrayZ[inner]);
+      if (inner < tuple.deltas_y.length)
+        tuple.deltas_y.push (tuple.deltas_y.arrayZ[inner]);
+      if (unlikely (tuple.indices.in_error () ||
+                    tuple.deltas_x.in_error () ||
+                    tuple.deltas_y.in_error ()))
+        return (unsigned) -1;
+    }
+    return var_data_num_rows[outer]++;
+  }
+
+  /* Add a tuple with a single non-zero delta at position inner.
+   * axis_tuples defines the region (empty map = constant/bias tuple). */
+  void add_tuple (unsigned outer,
+                  hb_hashmap_t<hb_tag_t, Triple>&& axis_tuples,
+                  unsigned inner, int delta, unsigned item_count)
+  {
+    if (outer >= vars.length) return;
+    tuple_delta_t tuple;
+    tuple.axis_tuples = std::move (axis_tuples);
+    if (!tuple.indices.resize (item_count) ||
+        !tuple.deltas_x.resize (item_count)) return;
+    for (unsigned i = 0; i < item_count; i++)
+    {
+      tuple.indices.arrayZ[i] = true;
+      tuple.deltas_x.arrayZ[i] = 0.f;
+    }
+    tuple.deltas_x[inner] = (float) delta;
+    vars[outer].tuple_vars.push (std::move (tuple));
   }
 
   bool build_region_list ()
@@ -1776,7 +2162,7 @@ struct item_variations_t
           bool all_zeros = true;
           for (float d : tuple.deltas_x)
           {
-            int delta = (int) roundf (d);
+            int delta = hb_clamp_to<int> (roundf ((double) d));
             if (delta != 0)
             {
               all_zeros = false;
@@ -1870,19 +2256,28 @@ struct item_variations_t
     for (unsigned major = 0; major < var_data_num_rows.length; major++)
       total_rows += var_data_num_rows[major];
 
+    /* Every row is allocated as wide as the whole region list, while in the
+     * font a row only pays for the regions of its own VarData (possibly none).
+     * Bound the matrix before allocating it. */
+    if (unlikely (total_rows > HB_SUBSET_MAX_VARSTORE_ROWS ||
+		  (uint64_t) total_rows * num_cols > HB_SUBSET_MAX_VARSTORE_DELTAS))
+      return false;
+
     if (!delta_rows.resize (total_rows)) return false;
     /* init all rows to [0]*num_cols */
     for (unsigned i = 0; i < total_rows; i++)
-      if (!(delta_rows[i].resize (num_cols))) return false;
+      if (!(delta_rows[i].resize_exact (num_cols))) return false;
 
     /* old VarIdxes -> full encoding_row mapping */
     hb_hashmap_t<unsigned, const hb_vector_t<int>*> front_mapping;
     unsigned start_row = 0;
     hb_vector_t<delta_row_encoding_t> encoding_objs;
 
-    /* delta_rows map, used for filtering out duplicate rows */
-    hb_vector_t<const hb_vector_t<int> *> major_rows;
-    hb_hashmap_t<const hb_vector_t<int>*, unsigned> delta_rows_map;
+    /* Candidate rows (non-all-zero) in major/minor order, with a parallel
+     * major index.  Duplicates are dropped below by sorting, not by a
+     * content-keyed hashmap a crafted font can flood with hash collisions. */
+    hb_vector_t<const hb_vector_t<int> *> all_rows;
+    hb_vector_t<unsigned> all_rows_major;
     for (unsigned major = 0; major < vars.length; major++)
     {
       /* deltas are stored in tuples(column based), convert them back into items
@@ -1904,13 +2299,15 @@ struct item_variations_t
 
         for (unsigned i = 0; i < num_rows; i++)
         {
-          int rounded_delta = roundf (tuple.deltas_x[i]);
-          delta_rows[start_row + i][*col_idx] += rounded_delta;
-          has_long |= rounded_delta < -65536 || rounded_delta > 65535;
+          int rounded_delta = hb_clamp_to<int> (roundf ((double) tuple.deltas_x[i]));
+          int &delta = delta_rows[start_row + i][*col_idx];
+          int64_t sum = (int64_t) delta + rounded_delta;
+          if (unlikely (sum < INT_MIN || sum > INT_MAX)) return false;
+          delta = (int) sum;
+          has_long |= delta < -32768 || delta > 32767;
         }
       }
 
-      major_rows.reset ();
       for (unsigned minor = 0; minor < num_rows; minor++)
       {
 	const hb_vector_t<int>& row = delta_rows[start_row + minor];
@@ -1932,18 +2329,60 @@ struct item_variations_t
 	if (!front_mapping.set ((major<<16) + minor, &row))
 	  return false;
 
-	if (delta_rows_map.has (&row))
-	  continue;
-
-	delta_rows_map.set (&row, 1);
-
-	major_rows.push (&row);
+	all_rows.push (&row);
+	all_rows_major.push (major);
       }
 
-      if (major_rows)
-	encoding_objs.push (delta_row_encoding_t (std::move (major_rows), num_cols));
-
       start_row += num_rows;
+    }
+
+    if (unlikely (all_rows.in_error () || all_rows_major.in_error () ||
+                  front_mapping.in_error ()))
+      return false;
+
+    /* Drop duplicate rows (same content as an earlier one), keeping the
+     * first occurrence in major/minor order.  Sort an index of the rows by
+     * content, ties broken by position, then flag each row equal to its
+     * predecessor.  O(n log n) and independent of the row hash, unlike the
+     * content-keyed map this replaces.  Duplicates may only be dropped when
+     * optimizing: without a varidx_map the caller relies on the original
+     * VariationIndex values staying valid (e.g. HVAR/VVAR implicit map). */
+    hb_vector_t<bool> dropped;
+    if (optimize)
+    {
+      hb_vector_t<row_sort_t> order;
+      if (!order.resize (all_rows.length) || !dropped.resize (all_rows.length))
+        return false;
+      for (unsigned i = 0; i < all_rows.length; i++)
+      {
+        order.arrayZ[i].row = all_rows.arrayZ[i];
+        order.arrayZ[i].index = i;
+      }
+      order.qsort (_cmp_row_sort);
+      for (unsigned k = 1; k < order.length; k++)
+        if (_cmp_row_contents (order.arrayZ[k - 1].row, order.arrayZ[k].row) == 0)
+          dropped.arrayZ[order.arrayZ[k].index] = true;
+    }
+
+    /* Build one encoding per major from the kept rows, in original order. */
+    hb_vector_t<const hb_vector_t<int> *> major_rows;
+    unsigned ridx = 0;
+    for (unsigned major = 0; major < vars.length; major++)
+    {
+      major_rows.reset ();
+      while (ridx < all_rows.length && all_rows_major.arrayZ[ridx] == major)
+      {
+        if (!optimize || !dropped.arrayZ[ridx])
+          major_rows.push (all_rows.arrayZ[ridx]);
+        ridx++;
+      }
+      if (unlikely (major_rows.in_error ())) return false;
+      if (major_rows)
+      {
+        auto *encoding = encoding_objs.push (std::move (major_rows), num_cols);
+        if (unlikely (encoding_objs.in_error () || encoding->in_error ()))
+          return false;
+      }
     }
 
     /* return directly if no optimization, maintain original VariationIndex so
@@ -1994,8 +2433,10 @@ struct item_variations_t
 
       removed_todo_idxes.add (i);
       removed_todo_idxes.add (j);
+      if (unlikely (removed_todo_idxes.in_error ())) return false;
 
       encoding.merge (other_encoding);
+      if (unlikely (encoding.in_error ())) return false;
 
       for (unsigned idx = 0; idx < encoding_objs.length; idx++)
       {
@@ -2013,8 +2454,10 @@ struct item_variations_t
 
           for (const auto& row : obj.items)
             encoding.add_row (row);
+          if (unlikely (encoding.in_error ())) return false;
 
           removed_todo_idxes.add (idx);
+          if (unlikely (removed_todo_idxes.in_error ())) return false;
           continue;
         }
 
@@ -2024,7 +2467,8 @@ struct item_variations_t
       }
 
       auto moved_encoding = std::move (encoding);
-      encoding_objs.push (moved_encoding);
+      encoding_objs.push (std::move (moved_encoding));
+      if (unlikely (encoding_objs.in_error ())) return false;
     }
 
     int num_final_encodings = (int) encoding_objs.length - (int) removed_todo_idxes.get_population ();
@@ -2044,39 +2488,82 @@ struct item_variations_t
   /* compile varidx_map for one VarData subtable (index specified by major) */
   bool compile_varidx_map (const hb_hashmap_t<unsigned, const hb_vector_t<int>*>& front_mapping)
   {
-    /* full encoding_row -> new VarIdxes mapping */
-    hb_hashmap_t<const hb_vector_t<int>*, unsigned> back_mapping;
+    /* full encoding_row -> new VarIdx mapping, collected for a sort-based
+     * lookup instead of a content-keyed hashmap (collision-immune). */
+    hb_vector_t<row_sort_t> back_mapping;
+    hb_vector_t<delta_row_encoding_t> split_encodings;
 
-    for (unsigned major = 0; major < encodings.length; major++)
+    for (unsigned i = 0; i < encodings.length; i++)
     {
-      delta_row_encoding_t& encoding = encodings[major];
+      delta_row_encoding_t& encoding = encodings[i];
       /* just sanity check, this shouldn't happen */
-      if (encoding.is_empty ())
+      if (encoding.is_empty () || encoding.in_error ())
         return false;
 
       unsigned num_rows = encoding.items.length;
+      unsigned num_cols = encoding.chars.length;
 
       /* sort rows, make result deterministic */
       encoding.items.qsort (_cmp_row);
 
-      /* compile old to new var_idxes mapping */
-      for (unsigned minor = 0; minor < num_rows; minor++)
+      for (unsigned start = 0; start < num_rows; start += 0xFFFFu)
       {
-        unsigned new_varidx = (major << 16) + minor;
-        back_mapping.set (encoding.items.arrayZ[minor], new_varidx);
+        unsigned chunk_len = hb_min (num_rows - start, 0xFFFFu);
+        hb_vector_t<const hb_vector_t<int>*> rows;
+
+        if (!rows.alloc (chunk_len))
+          return false;
+
+        unsigned major = split_encodings.length;
+        for (unsigned minor = 0; minor < chunk_len; minor++)
+        {
+          const hb_vector_t<int> *row = encoding.items.arrayZ[start + minor];
+          rows.push (row);
+          back_mapping.push (row_sort_t {row, (major << 16) + minor});
+        }
+
+        auto *split = split_encodings.push (std::move (rows), num_cols);
+        if (unlikely (split_encodings.in_error () || split->in_error ()))
+          return false;
       }
     }
 
+    encodings = std::move (split_encodings);
+    if (encodings.in_error () || back_mapping.in_error ())
+      return false;
+
+    /* Match each front-mapping row to its new VarIdx by binary search on the
+     * row contents, instead of probing a content-keyed map a crafted font can
+     * flood with hash collisions. */
+    back_mapping.qsort (_cmp_row_sort);
     for (auto _ : front_mapping.iter ())
     {
       unsigned old_varidx = _.first;
-      unsigned *new_varidx;
-      if (back_mapping.has (_.second, &new_varidx))
-        varidx_map.set (old_varidx, *new_varidx);
-      else
-        varidx_map.set (old_varidx, HB_OT_LAYOUT_NO_VARIATIONS_INDEX);
+      const row_sort_t *match = hb_bsearch (_.second, back_mapping.arrayZ,
+                                            back_mapping.length, sizeof (row_sort_t),
+                                            _cmp_row_key);
+      varidx_map.set (old_varidx,
+                      match ? match->index : HB_OT_LAYOUT_NO_VARIATIONS_INDEX);
     }
     return !varidx_map.in_error ();
+  }
+
+  /* A row pointer tagged with an index, sortable by row content. */
+  struct row_sort_t
+  {
+    const hb_vector_t<int> *row;
+    unsigned index;
+  };
+
+  /* Lexicographic comparison of two rows by content. */
+  static int _cmp_row_contents (const hb_vector_t<int> *a, const hb_vector_t<int> *b)
+  {
+    unsigned na = a->length, nb = b->length;
+    unsigned n = hb_min (na, nb);
+    for (unsigned i = 0; i < n; i++)
+      if (a->arrayZ[i] != b->arrayZ[i])
+        return a->arrayZ[i] < b->arrayZ[i] ? -1 : 1;
+    return na < nb ? -1 : na > nb ? 1 : 0;
   }
 
   static int _cmp_row (const void *pa, const void *pb)
@@ -2084,15 +2571,26 @@ struct item_variations_t
     /* compare pointers of vectors(const hb_vector_t<int>*) that represent a row */
     const hb_vector_t<int>** a = (const hb_vector_t<int>**) pa;
     const hb_vector_t<int>** b = (const hb_vector_t<int>**) pb;
+    return _cmp_row_contents (*a, *b);
+  }
 
-    for (unsigned i = 0; i < (*b)->length; i++)
-    {
-      int va = (*a)->arrayZ[i];
-      int vb = (*b)->arrayZ[i];
-      if (va != vb)
-        return va < vb ? -1 : 1;
-    }
-    return 0;
+  /* Sort row_sort_t by content, ties broken by index so the first occurrence
+   * (smallest index) sorts first within a group of equal rows. */
+  static int _cmp_row_sort (const void *pa, const void *pb)
+  {
+    const row_sort_t *a = (const row_sort_t *) pa;
+    const row_sort_t *b = (const row_sort_t *) pb;
+    int c = _cmp_row_contents (a->row, b->row);
+    if (c) return c;
+    return a->index < b->index ? -1 : a->index > b->index ? 1 : 0;
+  }
+
+  /* Compare a search-key row against a row_sort_t entry by content, for
+   * hb_bsearch over a back_mapping sorted with _cmp_row_sort. */
+  static int _cmp_row_key (const void *pkey, const void *pelem)
+  {
+    const hb_vector_t<int> *key = *(const hb_vector_t<int> * const *) pkey;
+    return _cmp_row_contents (key, ((const row_sort_t *) pelem)->row);
   }
 };
 

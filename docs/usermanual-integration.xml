@@ -75,11 +75,14 @@
   
   <section id="integration-glib">
     <title>GNOME integration, GLib, and GObject</title>
+    <para role="api-ref">
+      API reference: <link linkend="harfbuzz-hb-glib">hb-glib</link>.
+    </para>
     <para>
       As mentioned in the preceding section, HarfBuzz offers
       integration APIs to help client programs using the
       GNOME and GTK framework commonly found in desktop Linux
-      distributions. 
+      distributions.
     </para>
     <para>
       GLib is the main utility library for GNOME applications. It
@@ -112,13 +115,13 @@
       You can attach this Unicode-functions structure to your buffer,
       and it will be ready for use with GLib:
     </para>
-    <programlisting language="C">
-      #include &lt;hb-glib.h&gt;
-      ...
-      hb_unicode_funcs_t *glibufunctions;
-      glibufunctions = hb_glib_get_unicode_funcs();
-      hb_buffer_set_unicode_funcs(buf, glibufunctions);
-    </programlisting>
+<programlisting language="C">
+#include &lt;hb-glib.h&gt;
+...
+hb_unicode_funcs_t *glibufunctions;
+glibufunctions = hb_glib_get_unicode_funcs();
+hb_buffer_set_unicode_funcs(buf, glibufunctions);
+</programlisting>
     <para>
       For script information, GLib uses the
       <type>GUnicodeScript</type> type. Like HarfBuzz's own
@@ -162,6 +165,9 @@
   
   <section id="integration-freetype">
     <title>FreeType integration</title>
+    <para role="api-ref">
+      API reference: <link linkend="harfbuzz-hb-ft">hb-ft</link>.
+    </para>
     <para>
       FreeType is the free-software font-rendering engine included in
       desktop Linux distributions, Android, ChromeOS, iOS, and multiple Unix
@@ -202,13 +208,13 @@
       an <type>hb_font_t</type> is defined as an instance of an
       <type>hb_face_t</type> with size specified.
     </para>
-    <programlisting language="C">
-      #include &lt;hb-ft.h&gt;
-      ...
-      FT_New_Face(ft_library, font_path, index, &amp;face);
-      FT_Set_Char_Size(face, 0, 1000, 0, 0);
-      hb_font_t *font = hb_ft_font_create(face);
-    </programlisting>
+<programlisting language="C">
+#include &lt;hb-ft.h&gt;
+...
+FT_New_Face(ft_library, font_path, index, &amp;face);
+FT_Set_Char_Size(face, 0, 1000, 0, 0);
+hb_font_t *font = hb_ft_font_create(face);
+</programlisting>
     <para>
       <function>hb_ft_font_create_referenced()</function> is
       the recommended function for creating an <type>hb_face_t</type> face
@@ -250,7 +256,7 @@
       <function>hb_ft_font_changed()</function> that you should
       call whenever you have altered the properties of your underlying
       <type>FT_Face</type>, as well as a
-      <function>hb_ft_get_face()</function> that you can call on an
+      <function>hb_ft_font_get_face()</function> that you can call on an
       <type>hb_font_t</type> font object to fetch its underlying <type>FT_Face</type>.
     </para>
     <para>
@@ -265,9 +271,9 @@
     <para>
       All you need to do is call
     </para>
-    <programlisting language="C">
-      hb_ft_font_set_funcs(font);
-    </programlisting>
+<programlisting language="C">
+hb_ft_font_set_funcs(font);
+</programlisting>
     <para>
       and HarfBuzz will use FreeType for the font-functions in
       <literal>font</literal>. 
@@ -313,7 +319,9 @@
 
   <section id="integration-cairo">
     <title>Cairo integration</title>
-
+    <para role="api-ref">
+      API reference: <link linkend="harfbuzz-hb-cairo">hb-cairo</link>.
+    </para>
     <para>
       Cairo is a 2D graphics library that is frequently used together
       with GTK and Pango. Cairo supports rendering text using FreeType, or
@@ -355,6 +363,9 @@
 
   <section id="integration-uniscribe">
     <title>Uniscribe integration</title>
+    <para role="api-ref">
+      API reference: <link linkend="harfbuzz-hb-uniscribe">hb-uniscribe</link>.
+    </para>
     <para>
       If your client program is running on Windows, HarfBuzz offers
       an additional API that can help integrate with Microsoft's
@@ -459,6 +470,9 @@
    
   <section id="integration-coretext">
     <title>Core Text integration</title>
+    <para role="api-ref">
+      API reference: <link linkend="harfbuzz-hb-coretext">hb-coretext</link>.
+    </para>
     <para>
       If your client program is running on macOS or iOS, HarfBuzz offers
       an additional API that can help integrate with Apple's
@@ -510,7 +524,7 @@
       <function>hb_coretext_font_create()</function>, and you can
       fetch the associated <type>CTFontRef</type> from a
       <type>hb_font_t</type> font object with
-      <function>hb_coretext_face_get_ct_font()</function>. 
+      <function>hb_coretext_font_get_ct_font()</function>. 
     </para>
     <para>
       HarfBuzz also offers a <function>hb_font_set_ptem()</function>
@@ -540,6 +554,9 @@
   
   <section id="integration-icu">
     <title>ICU integration</title>
+    <para role="api-ref">
+      API reference: <link linkend="harfbuzz-hb-icu">hb-icu</link>.
+    </para>
     <para>
       Although HarfBuzz includes its own Unicode-data functions, it
       also provides integration APIs for using the International
@@ -561,11 +578,11 @@
       each included method. Subsequently, you can attach the
       Unicode-functions structure to your buffer:
     </para>
-    <programlisting language="C">
-      hb_unicode_funcs_t *icufunctions;
-      icufunctions = hb_icu_get_unicode_funcs();
-      hb_buffer_set_unicode_funcs(buf, icufunctions);
-    </programlisting>
+<programlisting language="C">
+hb_unicode_funcs_t *icufunctions;
+icufunctions = hb_icu_get_unicode_funcs();
+hb_buffer_set_unicode_funcs(buf, icufunctions);
+</programlisting>
     <para>
       and ICU will be used for Unicode-data access.
     </para>
@@ -616,9 +633,9 @@
       <literal>HarfBuzz</literal> from
       <literal>gi.repository</literal>: 
     </para>
-    <programlisting language="Python">
-      from gi.repository import HarfBuzz
-    </programlisting>
+<programlisting language="Python">
+from gi.repository import HarfBuzz
+</programlisting>
     <para>
       and you can call HarfBuzz functions from Python. Sample code can
       be found in the <filename>sample.py</filename> script in the

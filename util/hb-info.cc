@@ -143,7 +143,7 @@ struct info_t :
     GOptionEntry entries[] =
     {
       {"quiet",		'q', G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE,	&this->verbose,	"Generate machine-readable output",	nullptr},
-      {G_OPTION_REMAINING,	0, G_OPTION_FLAG_IN_MAIN,
+      {G_OPTION_REMAINING,	0, G_OPTION_FLAG_IN_MAIN | G_OPTION_FLAG_FILENAME,
 				G_OPTION_ARG_CALLBACK,	(gpointer) &collect_rest,	nullptr,	"[FONT-FILE]"},
       {nullptr}
     };
@@ -549,26 +549,35 @@ retry:
     }
   }
 
-  void _get_baseline ()
+  bool _get_baseline_value (hb_ot_layout_baseline_tag_t tag, hb_position_t *position)
   {
+    if (!ot_script_str && !ot_language_str)
+    {
+      if (hb_ot_layout_get_baseline2 (font, tag, direction, script, language, position))
+        return true;
+      hb_ot_layout_get_baseline_with_fallback2 (font, tag, direction, script, language, position);
+      return false;
+    }
+
     hb_tag_t script_tags[HB_OT_MAX_TAGS_PER_SCRIPT];
     hb_tag_t language_tags[HB_OT_MAX_TAGS_PER_LANGUAGE];
     unsigned script_count = HB_OT_MAX_TAGS_PER_SCRIPT;
     unsigned language_count = HB_OT_MAX_TAGS_PER_LANGUAGE;
-
     hb_ot_tags_from_script_and_language (script, language,
-					 &script_count, script_tags,
-					 &language_count, language_tags);
+                                        &script_count, script_tags,
+                                        &language_count, language_tags);
+    hb_tag_t script_tag = ot_script_str ? hb_tag_from_string (ot_script_str, -1) :
+                          script_count ? script_tags[script_count - 1] : HB_TAG_NONE;
+    hb_tag_t language_tag = ot_language_str ? hb_tag_from_string (ot_language_str, -1) :
+                            language_count ? language_tags[0] : HB_TAG_NONE;
+    if (hb_ot_layout_get_baseline (font, tag, direction, script_tag, language_tag, position))
+      return true;
+    hb_ot_layout_get_baseline_with_fallback (font, tag, direction, script_tag, language_tag, position);
+    return false;
+  }
 
-    hb_tag_t script_tag = script_count ? script_tags[script_count - 1] : HB_TAG_NONE;
-    hb_tag_t language_tag = language_count ? language_tags[0] : HB_TAG_NONE;
-
-    if (ot_script_str)
-      script_tag = hb_tag_from_string (ot_script_str, -1);
-    if (ot_language_str)
-      language_tag = hb_tag_from_string (ot_language_str, -1);
-
-
+  void _get_baseline ()
+  {
     bool fallback = false;
     for (char **p = get_baseline; *p; p++)
     {
@@ -578,11 +587,10 @@ retry:
       if (verbose)
 	printf ("Baseline %c%c%c%c: ", HB_UNTAG (tag));
 
-      if (hb_ot_layout_get_baseline (font, tag, direction, script_tag, language_tag, &position))
+      if (_get_baseline_value (tag, &position))
 	printf ("%d	\n", position);
       else
       {
-	hb_ot_layout_get_baseline_with_fallback (font, tag, direction, script_tag, language_tag, &position);
 	printf ("%d	*\n", position);
 	fallback = true;
       }
@@ -642,9 +650,9 @@ retry:
     {
       char name[16384];
       unsigned name_len = sizeof name;
-      _hb_ot_name_get_utf8 (face, entries[i].name_id,
-			    language,
-			    &name_len, name);
+      hb_ot_name_get_utf8 (face, entries[i].name_id,
+			  entries[i].language,
+			  &name_len, name);
 
 #ifdef HB_HAS_GOBJECT
       if (verbose)
@@ -728,24 +736,6 @@ retry:
 
   void _list_baselines ()
   {
-    hb_tag_t script_tags[HB_OT_MAX_TAGS_PER_SCRIPT];
-    hb_tag_t language_tags[HB_OT_MAX_TAGS_PER_LANGUAGE];
-    unsigned script_count = HB_OT_MAX_TAGS_PER_SCRIPT;
-    unsigned language_count = HB_OT_MAX_TAGS_PER_LANGUAGE;
-
-    hb_ot_tags_from_script_and_language (script, language,
-					 &script_count, script_tags,
-					 &language_count, language_tags);
-
-    hb_tag_t script_tag = script_count ? script_tags[script_count - 1] : HB_TAG_NONE;
-    hb_tag_t language_tag = language_count ? language_tags[0] : HB_TAG_NONE;
-
-    if (ot_script_str)
-      script_tag = hb_tag_from_string (ot_script_str, -1);
-    if (ot_language_str)
-      language_tag = hb_tag_from_string (ot_language_str, -1);
-
-
     if (verbose)
     {
       separator ();
@@ -763,15 +753,8 @@ retry:
     {
 	bool fallback = false;
 	hb_position_t v;
-	if (!hb_ot_layout_get_baseline (font, (hb_ot_layout_baseline_tag_t) entries[i].value,
-					direction, script_tag, language_tag,
-					&v))
-	{
-	  hb_ot_layout_get_baseline_with_fallback (font, (hb_ot_layout_baseline_tag_t) entries[i].value,
-						   direction, script_tag, language_tag,
-						   &v);
+	if (!_get_baseline_value ((hb_ot_layout_baseline_tag_t) entries[i].value, &v))
 	  any_fallback = fallback = true;
-	}
 	printf ("%c%c%c%c", HB_UNTAG(entries[i].value));
 	if (verbose)
 	  printf (": %-33s", entries[i].value_nick);
@@ -860,9 +843,12 @@ retry:
       for (hb_codepoint_t u = HB_SET_VALUE_INVALID;
 	   hb_set_next (unicodes, &u);)
       {
+	/* A Default UVS range may list a codepoint that has no nominal
+	 * mapping, and a Non-Default UVS mapping may point to glyph 0;
+	 * both are collected above but do not resolve to a glyph. */
 	hb_codepoint_t gid = 0;
-	HB_UNUSED bool b = hb_font_get_variation_glyph (font, u, vs, &gid);
-	assert (b);
+	if (!hb_font_get_variation_glyph (font, u, vs, &gid))
+	  continue;
 
 	char glyphname[128];
 	hb_font_glyph_to_string (font, gid,
@@ -1122,6 +1108,14 @@ retry:
 
 	for (unsigned feature_index = 0; feature_index < feature_count; feature_index++)
 	{
+	  hb_tag_t feature_tag = HB_TAG_NONE;
+	  unsigned f_count = 1;
+	  hb_ot_layout_table_get_feature_tags (face, table_tag,
+					       feature_array[feature_index],
+					       &f_count, &feature_tag);
+	  if (!f_count)
+	    continue; /* LangSys references a feature the FeatureList doesn't have. */
+
 	  hb_ot_name_id_t label_id;
 
 	  hb_ot_layout_feature_get_name_ids (face,
@@ -1142,11 +1136,6 @@ retry:
 
 	  printf ("	");
 	  if (verbose) printf ("Feature: ");
-	  hb_tag_t feature_tag;
-	  unsigned f_count = 1;
-	  hb_ot_layout_table_get_feature_tags (face, table_tag,
-					       feature_array[feature_index],
-					       &f_count, &feature_tag);
 	  printf ("%c%c%c%c", HB_UNTAG (feature_tag));
 
 	  if (*name)
@@ -1437,5 +1426,6 @@ retry:
 int
 main (int argc, char **argv)
 {
-  return batch_main<info_t> (argc, argv);
+  argv_t args (argc, argv);
+  return batch_main<info_t> (args.argc, args.argv);
 }

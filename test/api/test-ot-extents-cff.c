@@ -141,8 +141,8 @@ test_extents_cff2 (void)
 
   g_assert_cmpint (extents.x_bearing, ==, 38);
   g_assert_cmpint (extents.y_bearing, ==, 493);
-  g_assert_cmpint (extents.width, ==, 480);
-  g_assert_cmpint (extents.height, ==, -507);
+  g_assert_cmpint (extents.width, ==, 481);
+  g_assert_cmpint (extents.height, ==, -508);
 
   hb_font_destroy (font);
 }
@@ -162,17 +162,17 @@ test_extents_cff2_vsindex (void)
   hb_bool_t result = hb_font_get_glyph_extents (font, 1, &extents);
   g_assert_true (result);
 
-  g_assert_cmpint (extents.x_bearing, ==, 12);
-  g_assert_cmpint (extents.y_bearing, ==, 655);
-  g_assert_cmpint (extents.width, ==, 651);
-  g_assert_cmpint (extents.height, ==, -655);
+  g_assert_cmpint (extents.x_bearing, ==, 11);
+  g_assert_cmpint (extents.y_bearing, ==, 656);
+  g_assert_cmpint (extents.width, ==, 653);
+  g_assert_cmpint (extents.height, ==, -656);
 
   result = hb_font_get_glyph_extents (font, 2, &extents);
   g_assert_true (result);
 
-  g_assert_cmpint (extents.x_bearing, ==, 8);
+  g_assert_cmpint (extents.x_bearing, ==, 7);
   g_assert_cmpint (extents.y_bearing, ==, 669);
-  g_assert_cmpint (extents.width, ==, 648);
+  g_assert_cmpint (extents.width, ==, 650);
   g_assert_cmpint (extents.height, ==, -669);
 
   hb_font_destroy (font);
@@ -192,9 +192,9 @@ test_extents_cff2_vsindex_named_instance (void)
   hb_bool_t result = hb_font_get_glyph_extents (font, 1, &extents);
   g_assert_true (result);
 
-  g_assert_cmpint (extents.x_bearing, ==, 13);
+  g_assert_cmpint (extents.x_bearing, ==, 12);
   g_assert_cmpint (extents.y_bearing, ==, 652);
-  g_assert_cmpint (extents.width, ==, 652);
+  g_assert_cmpint (extents.width, ==, 653);
   g_assert_cmpint (extents.height, ==, -652);
 
   result = hb_font_get_glyph_extents (font, 2, &extents);
@@ -205,6 +205,27 @@ test_extents_cff2_vsindex_named_instance (void)
   g_assert_cmpint (extents.width, ==, 647);
   g_assert_cmpint (extents.height, ==, -675);
 
+  hb_font_destroy (font);
+}
+
+static void
+test_extents_cff2_private_blend_groups (void)
+{
+  hb_face_t *face = hb_test_open_font_file ("fonts/cff2-private-blend-groups.otf");
+  hb_font_t *font = hb_font_create (face);
+  hb_face_destroy (face);
+
+  for (unsigned i = 0; i < 2; i++)
+  {
+    float coordinate = i * 0.5f;
+    hb_font_set_var_coords_design (font, &coordinate, 1);
+    hb_glyph_extents_t extents;
+    g_assert_true (hb_font_get_glyph_extents (font, 1, &extents));
+    g_assert_cmpint (extents.x_bearing, ==, 10);
+    g_assert_cmpint (extents.y_bearing, ==, 110);
+    g_assert_cmpint (extents.width, ==, 40);
+    g_assert_cmpint (extents.height, ==, -90);
+  }
   hb_font_destroy (font);
 }
 
@@ -219,6 +240,7 @@ main (int argc, char **argv)
   hb_test_add (test_extents_cff2);
   hb_test_add (test_extents_cff2_vsindex);
   hb_test_add (test_extents_cff2_vsindex_named_instance);
+  hb_test_add (test_extents_cff2_private_blend_groups);
 
   return hb_test_run ();
 }

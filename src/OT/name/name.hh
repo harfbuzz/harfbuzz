@@ -312,7 +312,7 @@ struct name
 {
   static constexpr hb_tag_t tableTag = HB_OT_TAG_name;
 
-  unsigned int get_size () const
+  size_t get_size () const
   { return min_size + count * nameRecordZ.item_size; }
 
   template <typename Iterator,
@@ -518,6 +518,8 @@ struct name
     {
       this->table.destroy ();
     }
+
+    hb_blob_ptr_t<name> borrow_sanitized_table () const { return table; }
 
     int get_index (hb_ot_name_id_t  name_id,
 		   hb_language_t    language,

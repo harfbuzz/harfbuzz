@@ -1,10 +1,973 @@
+Overview of changes leading to 15.2.0
+Friday, November 20, 2026
+=====================================
+- Performance and hardening:
+  * Make `GSUB` and `GPOS` lookups, AAT kerning, and UTF decoding faster.
+  * Raise the default work limits for shaping, rendering, and subsetting. Very
+    complex fonts exceeded the old limits.
+  * Fix various crashes, hangs, and high memory use with malformed fonts.
+
+- New features:
+  * Add a font constructor that does not install default font functions, for
+    clients that install their own font functions.
+  * Add an API to get the `JSTF` extender glyphs of a script.
+  * Support bitmap glyphs in `CBDT` format 19.
+
+- Shaping:
+  * Fix per-syllable `GSUB` lookups that matched a glyph 15 syllables later,
+    for example in long Myanmar text.
+  * Fix `GPOS` marks that attached to an earlier base when a ranged feature did
+    not apply to the nearest base, a regression from 7.0.0.
+  * Fix precomposed characters that stayed decomposed in text with no marks, in
+    the Indic, Khmer, Myanmar, and USE shapers.
+  * A global feature request now overrides earlier ranged requests for the same
+    feature. Before, the ranged request kept its value and could disable
+    unrelated features.
+  * An unsupported character followed by a variation selector now gets the
+    not-found glyph set on the buffer, instead of always getting glyph 0.
+  * Fix fallback mark positioning to use the x offset of the base.
+  * Fix cross-stream kerning from the `kern` table. The reset value caused a
+    large shift. The offset used the scale of the wrong axis.
+  * Fix missing unsafe-to-break flags in text with cross-stream kerning from
+    `kern` or `kerx`.
+  * Apply the `kern` table in vertical text when the client requests `vkrn` and
+    `GPOS` does not have it.
+  * Fix missing unsafe-to-break flags with `HB_BUFFER_CLUSTER_LEVEL_GRAPHEMES`.
+
+- Script-specific shaping:
+  * The Indic shaper no longer applies `init` to a first syllable that follows
+    a letter or mark in the pre-context.
+  * The USE shaper no longer uses a space as the base of a dependent vowel.
+    The vowel now gets a dotted circle.
+  * The USE shaper now ends a word at spaces and symbols when it selects
+    `isol`, `init`, `medi`, and `fina` forms.
+  * The Khmer shaper now moves only one Coeng Ro before the base, and only
+    when it is the first or second coeng of the syllable.
+  * A Hangul tone mark at the start of the text now gets only one dotted circle.
+  * An archaic trailing jamo after a Hangul syllable now gets the
+    unsafe-to-break flag at the character cluster levels.
+  * Dotted circles for Hangul tone marks and prohibited vowel sequences now
+    keep their advance in fonts without `GDEF`.
+  * Prohibited vowel sequences now get a dotted circle also when a default
+    ignorable, such as ZWJ, is between the vowels.
+  * The Hebrew shaper now composes presentation forms in fonts that have
+    `mark` only under the `DFLT` script.
+  * The Arabic shaper now centers `stch` tiles on short words and exact fits.
+
+- AAT shaping:
+  * Fix `trak` tracking in vertical text, where positive tracking decreased
+    the spacing.
+  * Apply the pair and class kerning of `kerx` together with `GPOS` when `GPOS`
+    has no kerning feature. Before, HarfBuzz did not apply `kerx` in such
+    fonts.
+  * A later request for a feature now overrides earlier requests, as in
+    OpenType shaping.
+
+- Other shapers and font functions:
+  * Update HarfRust to 0.16.1. The HarfRust shaper now uses the not-found glyph
+    set on the buffer.
+  * Fix vertical advances of `trak` fonts with the CoreText font functions.
+  * Fix the CoreText face loader, which could select the wrong face of a font
+    collection, or a named instance.
+  * Fix vertical glyph origins with the FreeType font functions in fonts with
+    vertical bearings that are not centered, a regression from 15.1.0.
+  * `hb_ft_font_create()` no longer loads a second FreeType face when FreeType
+    provides the default font functions.
+
+- Core library:
+  * The deprecated `hb_font_set_face()` now does nothing. To use another face,
+    create a new font with `hb_font_create()`.
+  * Fix scaled glyph extents, which could be smaller than the glyph. The
+    extents now round outward on both axes, after scaling. The extents of
+    fractional outlines can grow by one unit.
+  * Empty glyphs now have zero extents. Before, they could have a negative
+    width and a positive height.
+  * Fix `hb_style_get_value()`:
+    - The `OS/2` optical size is now in points, not in twentieths of a point.
+    - The slant angle from `fvar` or `STAT` now includes the synthetic slant.
+    - The function now skips `STAT` values that are for older sibling fonts.
+  * Fix `hb_face_collect_unicodes()`, which missed most code points of `cmap`
+    format 13 subtables.
+  * Fix the position of nested `glyf` components that use anchor points.
+  * `hb_buffer_get_glyph_positions()` now returns zero positions for items that
+    the client added after the first call. Before, those positions could be
+    uninitialized or old.
+
+- Subsetting:
+  * Subsetting now keeps glyph IDs if it keeps a table whose glyph IDs it
+    cannot change, such as an AAT, Graphite, `SVG`, or bitmap table. Before,
+    such a table referred to the wrong glyphs.
+  * Subsetting now keeps hinting in fonts that require it for correct
+    rendering, even with `HB_SUBSET_FLAGS_NO_HINTING`.
+  * Subsetting now removes the `.notdef` outline from `CFF` and `CFF2` fonts,
+    as it does from `glyf` fonts, unless the client sets
+    `HB_SUBSET_FLAGS_NOTDEF_OUTLINE`.
+  * Fix subsets that did not keep all glyphs produced by context rules with
+    many lookups, or by Indic features.
+  * Fix subsets that did not keep the `MATH` data of glyphs that `GSUB`
+    produces.
+  * Fix subsetting `CFF2` fonts with `FDSelect` format 4, which kept only the
+    first Font DICT. Glyphs of other Font DICTs had wrong or no outlines.
+  * Keep `cmap` subtables with the Microsoft Symbol encoding when subsetting.
+    Before, a font with only such subtables lost its `cmap` table.
+  * Fix various subsetting problems, mostly for `CFF`, `CFF2`, and variable
+    fonts. Subsetting is also faster.
+
+- Rendering libraries:
+  * Fix the BGRA byte order of the raster library on big-endian systems.
+  * Fix color glyphs with many clipped layers, such as Bitcount Ink glyphs,
+    which exceeded the work limit of the raster library.
+  * `hb_raster_draw_render()` now returns `NULL` when a glyph exceeds the work
+    limit, instead of an empty image.
+  * Fix invalid PDF output of the vector library for translucent backgrounds.
+  * Fix PNG images with an alpha channel in the PDF output of the vector
+    library, which wrote the alpha as a color channel.
+  * Fix the PDF output of the vector library, which did not use the colors
+    from `hb_vector_paint_set_custom_palette_color()`.
+  * Fix a use-after-free in the GPU and vector libraries when the client
+    recycles a blob and keeps a sub-blob of it.
+  * Fix the GPU library, which did not reset the group depth after a paint with
+    open groups. Later `hb_gpu_paint_encode()` calls that use groups then
+    returned `NULL`.
+  * Fix color glyphs that the Cairo integration rendered blank, such as the
+    Spain flag of Noto Color Emoji, a regression from 15.1.0.
+
+- Tools, documentation, and build:
+  * Fix `hb-info --list-names` repeating one string for every language of a
+    name.
+  * Fix various documentation problems.
+  * Fix various build and CI problems.
+
+- New API:
+  +hb_font_create_without_funcs_or_fail()
+  +hb_ot_layout_get_extender_glyphs()
+
+
+Overview of changes leading to 15.1.0
+Wednesday, November 4, 2026
+=====================================
+- Add buffer deserialization APIs that report progress as a byte offset, for
+  use from introspection bindings.
+- Fix Indic shaping of the Unicode 18 Devanagari and Bengali additions.
+- Fix Arabic fallback shaping: wrong ligatures when a component is missing from
+  the font, and disappearing marks in legacy fonts.
+- Fix `COLR` glyph extents and mark positioning in fonts with empty layers.
+- Fix AAT shaping: wrong `kerx` kerning (formats 1 and 2) and mark positioning
+  (format 4, a 14.3.0 regression), and ignored `kern` and `mort` tables with a
+  non-first initial state.
+- Various fixes to the Graphite2 shaper.
+- Report HarfRust shaping failures through `hb_buffer_allocation_successful()`.
+- Fix wrong outlines in `gvar` fonts with intermediate tuples.
+- Fix `hb_face_create_or_fail()` rejecting face indices with named-instance
+  bits set.
+- Fix wrong fallback metrics: the vertical descender in fonts without `vhea`,
+  and the hanging baseline for some scripts.
+- Fix `hb_ot_layout_lookup_collect_glyph_alternates()` collecting garbage from
+  `AlternateSubst` and `SingleSubst` format 1 lookups.
+- Speed up shaping on faces with many shape plans, `hb_language_from_string()`,
+  vertical text with `hb-ft`, and `CBDT` and `sbix` fonts.
+- Fix crashes and deadlocks with FreeType, including `hb_ft_font_set_funcs()` on
+  immutable fonts and font queries from color paint callbacks.
+- Fix crashes with NULL result pointers in
+  `hb_ot_metrics_get_position_with_fallback()`,
+  `hb_ot_layout_get_font_extents()`, and `hb_ot_layout_get_font_extents2()`.
+- Fix use-after-free in `hb_map_update()` when updating a map from itself.
+- Various fixes for crashes, hangs, and memory use with malformed fonts.
+- Faster subsetting of large `GSUB` and `GPOS` tables, and smaller `CFF` output.
+- Partially instancing or desubroutinizing `CFF2` fonts with nested blends now
+  fails instead of changing the outlines.
+- Subsetting now fails if a glyph mapping assigns another glyph to glyph 0.
+- Fix `hb_subset_axis_range_from_string()` reading past the given length.
+- Fix subsetting beyond-64k variable fonts losing `HVAR` advance deltas.
+- Various subsetting and instancing fixes, mostly for `CFF`, `CFF2`, and `COLR`.
+- Fix rotated and skewed rectangle clips hiding their contents in the raster
+  library, and out-of-bounds access when extents change during painting.
+- Fix the vector library mirroring path clips in SVG, and writing PDFs with
+  wrong page bounds and misplaced or clipped `COLR` gradients.
+- Fix wrong clipping of `COLR` layers in the GPU library.
+- Various Cairo integration fixes, including a memory leak per scaled font.
+- Fix `hb-info --list-*` crashes on unusual fonts.
+- Various build and CI fixes.
+
+- New API:
+  +hb_buffer_deserialize_glyphs2()
+  +hb_buffer_deserialize_unicode2()
+
+
+Overview of changes leading to 15.0.0
+Thursday, October 22, 2026
+=====================================
+- Support for the new tables and formats in the ISO Open Font Format (OFF) 5th
+  edition is now enabled by default:
+  * New tables and formats for 24-bit glyph indices (a.k.a. beyond-64k): the
+    `GLYF`, `LOCA`, `GVAR`, `MAXP`, `HHEA`, `HMTX`, `VHEA`, and `VMTX` tables,
+    `cmap` format 15, `VORG` version 2, `COLR` `PaintGlyph2`, the 24-bit
+    `GSUB`, `GPOS`, `GDEF`, `BASE`, and `JSTF` formats, and extended TrueType
+    Collection directories.
+    A test font, `NotoSans-beyond64k.ttf`, which merges the Noto Sans fonts
+    into a single font, can be found at:
+    https://drive.google.com/file/d/1vMQI9mZMzfKIMHD96Iie40Oyo9NnnweH/view
+  * Cubic curves in `GLYF` outlines.
+  * The `DMAP` table, supported since 14.6.0.
+- Support instancing axes not referenced by retained `VARC` data. The latest
+  `VARC` test fonts can be found at:
+  https://github.com/notofonts/noto-cjk-varco/releases/tag/v0.005
+- The raster (`libharfbuzz-raster`), vector (`libharfbuzz-vector`), and GPU
+  (`libharfbuzz-gpu`) libraries are no longer considered experimental.
+  This means that the HarfBuzz API and ABI stability guarantees now apply to
+  these libraries as well.
+- Fix possible use-after-free in `hb_font_set_face()`, which now resets the
+  font functions to the defaults for the new face. The function is now 
+  deprecated. Use `hb_font_create()` instead.
+- Fix heap-buffer-overflow in `hb_font_set_variation()` after
+  `hb_font_set_face()` switches to a face with more variation axes.
+- Subsetting `CFF` and `CFF2` fonts whose subroutine calls are not preceded by
+  an immediate subroutine number now fails instead of silently dropping the
+  table, unless desubroutinizing.
+- Overriding atomic operators at compile time is not supported anymore.
+- Rewrite the number parser without Ragel, fixing various edge cases.
+- Harden the experimental WebAssembly shaper against malicious fonts.
+- Update the experimental Rust shaper (HarfRust) to 0.15, and the `fontations`
+  font functions to read-fonts 0.46.
+- Update the `kbts` shaping backend to `kb_text_shape` 2.28g, and support font
+  variations in it.
+- Various subsetting and instancing fixes, especially for `CFF2`, `COLR`, and
+  variable layout tables.
+- Various fixes to the raster and vector libraries.
+- Various variable font fixes.
+- Various fixes for malformed fonts.
+- Various documentation fixes.
+- Various build and CI fixes.
+
+- Deprecated API:
+  -hb_font_set_face()
+
+
+Overview of changes leading to 14.6.0
+Monday, October 5, 2026
+=====================================
+- Fix shaping failures caused by out-of-range glyph IDs, a regression from
+  11.4.0.
+- Update experimental beyond-64k support to the final ISO Open Font Format
+  5th edition. This support remains disabled by default.
+- Add support for the `DMAP` table.
+- Support `FeatureVariations` 1.1 lookup variations, including subsetting and
+  instancing.
+- Update `VARC` to the revised variation-store format. The new format is
+  incompatible with the previous one.
+- Various `VARC` fixes.
+- Fix background color and stride handling in the experimental raster library.
+- Improve the experimental Rust shaper (HarfRust) and font functions
+  (`fontations`), and update HarfRust to 0.14.
+- Various subsetting fixes and improvements.
+- Various fixes for malformed fonts.
+- Various build and CI fixes.
+
+
+Overview of changes leading to 14.5.1
+Thursday, October 1, 2026
+=====================================
+- Map the `fonupa` (Uralic Phonetic Alphabet) BCP 47 variant to the `UPPH`
+  OpenType language system tag.
+- Produce smaller `cmap` subtables and drop no-op variation device tables when
+  subsetting.
+- Fix possible deadlock in `hb_font_destroy()` after `hb_ft_font_set_funcs()`,
+  a regression from 14.5.0.
+- Fix signed integer overflows when scaling glyph extents and applying
+  synthetic slant and emboldening.
+- Fix float-to-int overflow in `VARC` component axis coordinates with
+  malformed fonts.
+- Fix a memory leak in the experimental WebAssembly shaper when shaping with
+  features.
+- Fix accumulator overflows in the experimental raster library when rendering
+  glyphs with very many overlapping edges.
+- Fix heap buffer overflow in the experimental GPU library with malicious
+  `COLR` fonts.
+- Various build and CI fixes.
+
+
+Overview of changes leading to 14.5.0
+Monday, September 21, 2026
+=====================================
+- Update Unicode 18.0 data and script support, including script values for
+  Jurchen, Proto-Cuneiform, and Seal, and the corresponding shaping support.
+- Add support for VARC table subsetting, including pruning auxiliary data,
+  remapping glyph IDs, and guarding the feature in lean builds.
+- Add rendering work budgets to the draw and paint APIs and share them across
+  the raster, vector, GPU, and Cairo renderers so nested outline work remains
+  bounded.
+- Improve performance in set iteration, lookup traversal, and the repacker, and
+  add coverage for new benchmarks and fuzzing seeds.
+- Fix various correctness and robustness issues across the CFF, Graphite,
+  DirectWrite, and repacker code paths, including memory leaks, overflow checks,
+  bounds issues, and malformed-font handling.
+- Various build, portability, and CI fixes.
+
+- New API:
+  * Common:
+    +HB_BUDGET_DEFAULT
+    +HB_BUDGET_UNLIMITED
+    +HB_SCRIPT_JURCHEN
+    +HB_SCRIPT_PROTO_CUNEIFORM
+    +HB_SCRIPT_SEAL
+  * Draw:
+    +hb_draw_set_budget_func_t
+    +hb_draw_get_budget_func_t
+    +hb_draw_get_budget_remaining_func_t
+    +hb_draw_funcs_set_set_budget_func()
+    +hb_draw_funcs_set_get_budget_func()
+    +hb_draw_funcs_set_get_budget_remaining_func()
+    +hb_draw_set_budget()
+    +hb_draw_get_budget()
+    +hb_draw_get_budget_remaining()
+  * Paint:
+    +hb_paint_set_budget_func_t
+    +hb_paint_get_budget_func_t
+    +hb_paint_get_budget_remaining_func_t
+    +hb_paint_funcs_set_set_budget_func()
+    +hb_paint_funcs_set_get_budget_func()
+    +hb_paint_funcs_set_get_budget_remaining_func()
+    +hb_paint_set_budget()
+    +hb_paint_get_budget()
+    +hb_paint_get_budget_remaining()
+
+
+Overview of changes leading to 14.4.0
+Wednesday, August 26, 2026
+=====================================
+- Glyph positions and extents now saturate instead of overflowing.
+- Arabic Windows-1256 fallback shaping is now enabled on all platforms.
+- Fix cluster values and a dropped glyph advance in the Graphite shaper.
+- Fix `avar` axis value mapping in fonts that repeat the boundary entries.
+- Fix `avar` version 2 partial instancing.
+- Fix `COLR` sweep gradient truncation and unbounded memory use.
+- Faster subsetting, especially for large `GSUB`/`GPOS` and `CFF` tables.
+- Faster extraction of the experimental glyph dependency graph.
+- Various shaping speedups.
+- Various fixes for crashes and hangs with malformed fonts.
+- Various fixes to the experimental raster, vector, and GPU libraries.
+- Various improvements to the HarfRust integration shaper.
+- The DirectWrite backend no longer uses the C++ runtime.
+- Various build, portability, and fuzzing fixes.
+
+- New API:
+  +hb_set_intersects()
+
+
+Overview of changes leading to 14.3.1
+Thursday, August 13, 2026
+=====================================
+- Various fuzzing and build fixes.
+- Various subsetting fixes.
+- Fix AAT insertion at the end of the text.
+- Fix various rendering bugs in the experimental GPU library.
+- WASM shaper code can now read the user features.
+
+
+Overview of changes leading to 14.3.0
+Friday, July 31, 2026
+=====================================
+- Changes affecting shaping output:
+  * Lookup order is now respected for mark positioning in the cross-direction
+    (y in horizontal text, x in vertical text): marks no longer follow a
+    cross-direction shift that a later lookup applies to the base. This
+    improves compatibility with DirectWrite and Core Text.
+  * Fix mark attachment to ligatures formed from decomposed glyphs.
+  * The `calt` feature in Hangul text is now disabled only for the Jamos,
+    not the whole buffer.
+
+- Support for partially instancing version of `avar` table, as well as `CFF2`
+  table.
+
+- New fill-glyph paint operation and APIs for the common case of filling a
+  glyph with a solid color.
+
+- New API to fetch assorted raw values from the `OS/2`, `head`, and `post`
+  tables.
+
+- New experimental API to extract a font’s glyph dependency graph, that
+  applications can use to compute glyph closures themselves without running the
+  subsetter.
+
+- New subset flag to convert the charset of a subsetted CID-keyed `CFF` fonts
+  into identity charset, and a matching `hb-subset` option. Useful for
+  embedding fonts in PDF.
+
+- Command-line utilities now handle non-ASCII arguments correctly on Windows.
+
+- Various instancing and subsetting fixes.
+
+- Various fixes to the experimental `harfbuzz-vector`, `harfbuzz-raster` and
+  `harfbuzz-gpu` libraries.
+
+- Various improvements to the HarfRust integration shaper.
+
+- Various build, CI, portability, and fuzzing fixes.
+
+- New API:
+  * OpenType:
+    +HB_OT_BITS_TAG_FS_TYPE
+    +HB_OT_BITS_TAG_FS_SELECTION
+    +HB_OT_BITS_TAG_MAC_STYLE
+    +HB_OT_BITS_TAG_IS_FIXED_PITCH
+    +HB_OT_BITS_TAG_UNICODE_RANGE_1
+    +HB_OT_BITS_TAG_UNICODE_RANGE_2
+    +HB_OT_BITS_TAG_UNICODE_RANGE_3
+    +HB_OT_BITS_TAG_UNICODE_RANGE_4
+    +HB_OT_BITS_TAG_CODE_PAGE_RANGE_1
+    +HB_OT_BITS_TAG_CODE_PAGE_RANGE_2
+    +HB_OT_NUMBER_TAG_FONT_X_MIN
+    +HB_OT_NUMBER_TAG_FONT_Y_MIN
+    +HB_OT_NUMBER_TAG_FONT_X_MAX
+    +HB_OT_NUMBER_TAG_FONT_Y_MAX
+    +hb_ot_bits_tag_t
+    +hb_ot_fetch_bits()
+    +hb_ot_number_tag_t
+    +hb_ot_fetch_number()
+
+  * Paint:
+    +hb_paint_fill_glyph_func_t
+    +hb_paint_fill_glyph()
+    +hb_paint_funcs_set_fill_glyph_func()
+
+  * Subset library:
+    +HB_SUBSET_FLAGS_CFF_IDENTITY_CHARSET
+
+
+Overview of changes leading to 14.2.1
+Tuesday, June 2, 2026
+=====================================
+- Various AAT shaping fixes: legacy `mort` contextual offsets (which could
+  produce out-of-font glyph IDs), in-place deleted-glyph replacements, and
+  overflow in obsolete offset math.
+- Fix Arabic PUA fallback shaping for the isolated lam-alef-maksura ligature.
+- Fix float-to-int overflow in `avar2` mapping with malformed fonts.
+- Harden buffer verification after detecting non-monotone clusters.
+- Various `COLR` v1 fixes: fix handling of `.notdef` without paint, round alpha
+  consistently, and report the root clip under the font transform.
+- Various Glyph-extents fixes: inclusive rounding, and floating-point scaling
+  before rounding so the reported box always covers the glyph.
+- Various Subsetting fixes: keep the `palt` spacing feature by default, raise
+  the repacker `MAX_SPACES` limit, fix a repacker crash on shared `LigatureSet`
+  nodes, guard `gvar` size overflow on 32-bit, and fix the `post` glyph-name
+  sort comparator on macOS.
+- Replace `std::sort` with an internal quicksort, removing leaked `std::`
+  symbols from the `libharfbuzz` ABI.
+- Harden size computations with saturating arithmetic against 32-bit overflow.
+- Various improvements to the experimental Rust shaper (HarfRust) and font
+  functions (`fontations`): honor custom font funcs, key shape plans on
+  features, faster buffer handling, and update to HarfRust 0.8.
+- Various fixes to the experimental `harfbuzz-gpu` and `harfbuzz-vector`
+  libraries, including a `harfbuzz-vector` heap buffer overflow and Windows
+  build fixes.
+- Map the `Hrkt` (Katakana or Hiragana) script tag to the `kana` OpenType tag.
+- Build configuration: new `HB_CONFIG_OVERRIDE_LAST_H` override header,
+  decouple `HB_NO_DRAW` from `HB_NO_CFF`, and an optional `hb-allocator` Cargo
+  feature.
+- Various build, CI, and fuzzing fixes.
+
+
+Overview of changes leading to 14.2.0
+Monday, April 20, 2026
+=====================================
+
+In this release, the experimental raster, vector, and GPU libraries went
+through several rounds of code review and cleanup to make sure they follow the
+high standards expected of HarfBuzz code. The API has also been extensively
+reviewed based on experience gained from using these libraries. We consider the
+code and API to be ready for stabilization, and we expect to graduate them from
+experimental in the near future. If you are using or planning to use these
+libraries and have any concerns about the API, it is time to raise them. Once a
+library is deemed stable, we will never change the API or ABI in an
+incompatible way.
+
+- GPU library:
+  * New color-glyph paint renderer, based on design by Lê Duy Quang.
+    `hb_gpu_paint_t` walks a font's paint tree (COLRv0 or COLRv1) and encodes
+    its layers (solid fills, linear / radial / sweep gradients, transforms,
+    composite groups) into a compact blob.
+    A new fragment-shader function `hb_gpu_paint()` renders the blob in
+    premultiplied RGBA; monochrome glyphs are handled transparently via a
+    synthesized foreground-colored layer.
+    Shader sources provided in GLSL, WGSL, MSL, and HLSL.
+  * Paint encoder limitations: the encoder sets `unsupported` and returns
+    `NULL` when `num_ops` would exceed 32767, `push_group` nests deeper than 4,
+    or the paint tree calls back through the image callback (PaintImage).
+    Nested glyph clips are intersected up to 3 levels; a few composite modes
+    use approximate fallbacks; `push_clip_rectangle` is silently ignored.
+  * Encode entry point now returns extents and auto-clears the encoder; the
+    standalone `get_extents()` is gone.
+  * Gradient color stop interpolation now happens in premultiplied space per
+    the OpenType COLR specification.
+  * The foreground color sentinel (`is_foreground`) now correctly preserves the
+    paint-tree alpha from the encoded color data instead of discarding it.
+  * The hb-gpu utility gains `--draw` / `--paint` flags with per-font
+    auto-detect, and `--output-file` / `-o` for headless single-frame rendering
+    to a PPM image.
+
+- Vector library:
+  * New PDF output backend. Vector paint glyphs now render to PDF page content,
+    producing scalable COLRv0 / COLRv1 color-glyph artwork (solid fills, linear
+    / radial / sweep gradients, blend modes, PNG images with transparency) that
+    can be embedded directly in PDF documents. Useful for PDF producers such as
+    LibreOffice that want crisp, resolution-independent color emoji.
+  * New SVG id prefix API on paint allows prefixing document references, which
+    allows for embedding multiple SVGs in the same page without name clashes
+    (`hb_vector_paint_set_svg_prefix`).
+  * Removed glyph path dedup from vector draw and paint. Each glyph is emitted
+    inline; no `<defs>` / `<use>` caching.
+  * `_glyph()` functions are now thin convenience wrappers documented as
+    equivalent expansions of the underlying font draw/paint API.
+  * Drop glyph-source rendering of SVG-in-OT fonts.
+
+- Raster library:
+  * Drop glyph-source rendering of SVG-in-OT fonts.
+
+- Across Draw / Paint subsystems:
+  * `_reset()` methods gain matching`_clear()` companions that drop accumulated
+    data while preserving user configuration. Getter companions added for
+    setters across raster, vector, and gpu types.
+
+- Various fuzzer fixes for raster, vector, and GPU libraries.
+
+- Paint API:
+  * New arbitrary-path clip: `hb_paint_push_clip_path_start` / `_end` let
+    callers clip to a caller-supplied outline, not just a font glyph.
+    `push_clip_path_start()` returns the draw-funcs (and matching draw data)
+    for the backend’s path accumulator; the caller drives `hb_draw_*()` into
+    it, then calls `push_clip_path_end()`, followed by painted ops, then
+    `hb_paint_pop_clip()` to release the clip. Implemented for all paint
+    backends: vector (SVG defs + clipPath + url ref), vector PDF (q / path / W
+    n), raster (path rendered to an alpha mask, intersected with the current
+    clip), and GPU (the path is encoded into a Slug sub-blob so the fragment
+    shader clips against it the same way it clips against glyph outlines).
+
+- Shaping:
+  * Indic: categorize U+1CF5 and U+1CF6 as CS.
+
+- Changed API
+  * GPU library:
+    - `hb_gpu_draw_glyph()` now returns `void` (was `hb_bool_t`). Use
+      `hb_gpu_draw_glyph_or_fail()` if you need the success status.
+    - `hb_gpu_paint_glyph()` now returns `void` (was `hb_bool_t`) and
+      internally synthesizes a foreground-colored layer for non-color glyphs
+      via `hb_font_paint_glyph()`, so every glyph with an outline produces
+      output. Use `hb_gpu_paint_glyph_or_fail()` (which delegates to
+      `hb_font_paint_glyph_or_fail()`) if you need to distinguish color vs
+      synthesized paint. Encoder-level limits (unsupported ops, group-stack
+      overflow) no longer fail paint_glyph; they surface from
+      `hb_gpu_paint_encode()` returning `NULL`.
+    - `hb_gpu_draw_encode()` now takes an `extents` out-parameter and
+      auto-clears the encoder on return.
+    - `hb_gpu_draw_darken()` renamed to `hb_gpu_stem_darken()`.
+
+  * Vector library:
+    - `hb_vector_svg_set_precision()` and its paint counterpart renamed to
+      `hb_vector_draw_set_precision()` / `hb_vector_paint_set_precision()`
+      (SVG-specific naming is inaccurate with the PDF backend added).
+    - `hb_vector_draw_glyph()` / `hb_vector_paint_glyph()` now return `void`
+      (were `hb_bool_t`). Paint additionally gains a draw fallback for
+      non-color glyphs. Use the matching `_or_fail()` variants for the
+      `hb_bool_t` return.
+
+  * Raster library:
+    - `hb_raster_draw_glyph()` / `hb_raster_paint_glyph()` now return `void`
+      (were `hb_bool_t`). Paint additionally gains a draw fallback for
+      non-color glyphs. Use the matching `_or_fail()` variants for the
+      `hb_bool_t` return.
+
+  * General:
+    - Many read-only getters gained const on their object argument.
+    - Six public draw / paint funcs getters across raster, vector, and gpu now
+      take a const-pointer to the relevant context instance instead of being
+      singletons:
+        hb_raster_draw_get_funcs (const hb_raster_draw_t *)`
+        hb_raster_paint_get_funcs (const hb_raster_paint_t *)
+        hb_vector_draw_get_funcs (const hb_vector_draw_t *)
+        hb_vector_paint_get_funcs (const hb_vector_paint_t *)
+        hb_gpu_draw_get_funcs (const hb_gpu_draw_t *)
+        hb_gpu_paint_get_funcs (const hb_gpu_paint_t *)
+      This is what lets vector_paint dispatch to SVG- vs PDF- flavored
+      callbacks transparently when called from outside code; the others
+      currently use the instance for symmetry only.
+
+- New API
+  * Draw:
+    +HB_DRAW_LINE_CAP_BUTT
+    +HB_DRAW_LINE_CAP_ROUND
+    +HB_DRAW_LINE_CAP_SQUARE
+    +hb_draw_line_cap_t
+    +hb_draw_line()
+    +hb_draw_rectangle()
+    +hb_draw_circle()
+
+  * Paint:
+    +hb_paint_push_clip_path_start_func_t
+    +hb_paint_push_clip_path_end_func_t
+    +hb_paint_sweep_gradient_tile_func_t
+    +hb_paint_push_group_for_func_t
+    +hb_paint_push_group_for()
+    +hb_paint_funcs_set_push_group_for_func()
+    +hb_paint_reduce_linear_anchors()
+    +hb_paint_normalize_color_line()
+    +hb_paint_sweep_gradient_tiles()
+    +hb_paint_push_clip_path_start()
+    +hb_paint_push_clip_path_end()
+    +hb_paint_funcs_set_push_clip_path_start_func()
+    +hb_paint_funcs_set_push_clip_path_end_func()
+
+  * GPU library:
+    +HB_GPU_SHADER_STAGE_VERTEX
+    +HB_GPU_SHADER_STAGE_FRAGMENT
+    +HB_GPU_SHADER_LANG_INVALID
+    +hb_gpu_shader_stage_t
+    +hb_gpu_paint_t
+    +hb_gpu_paint_create_or_fail()
+    +hb_gpu_paint_reference()
+    +hb_gpu_paint_destroy()
+    +hb_gpu_paint_set_user_data()
+    +hb_gpu_paint_get_user_data()
+    +hb_gpu_paint_get_funcs()
+    +hb_gpu_paint_set_palette()
+    +hb_gpu_paint_get_palette()
+    +hb_gpu_paint_set_custom_palette_color()
+    +hb_gpu_paint_clear_custom_palette_colors()
+    +hb_gpu_paint_set_scale()
+    +hb_gpu_paint_get_scale()
+    +hb_gpu_paint_glyph()
+    +hb_gpu_paint_encode()
+    +hb_gpu_paint_clear()
+    +hb_gpu_paint_reset()
+    +hb_gpu_paint_recycle_blob()
+    +hb_gpu_paint_shader_source()
+    +hb_gpu_paint_glyph_or_fail()
+    +hb_gpu_shader_source()
+    +hb_gpu_draw_shader_source()
+    +hb_gpu_draw_clear()
+    +hb_gpu_draw_get_scale()
+    +hb_gpu_draw_glyph_or_fail()
+
+  * Raster library:
+    +hb_raster_draw_clear()
+    +hb_raster_draw_glyph_or_fail()
+    +hb_raster_paint_clear()
+    +hb_raster_paint_glyph_or_fail()
+    +hb_raster_paint_set_palette()
+    +hb_raster_paint_get_palette()
+    +hb_raster_paint_get_foreground()
+    +hb_raster_paint_set_background()
+    +hb_raster_paint_get_background()
+
+  * Vector library:
+    +HB_VECTOR_FORMAT_PDF
+    +hb_vector_draw_clear()
+    +hb_vector_draw_get_precision()
+    +hb_vector_draw_get_format()
+    +hb_vector_draw_glyph_or_fail()
+    +hb_vector_draw_new_path()
+    +hb_vector_draw_set_foreground()
+    +hb_vector_draw_get_foreground()
+    +hb_vector_draw_set_background()
+    +hb_vector_draw_get_background()
+    +hb_vector_paint_clear()
+    +hb_vector_paint_get_precision()
+    +hb_vector_paint_get_format()
+    +hb_vector_paint_get_foreground()
+    +hb_vector_paint_set_background()
+    +hb_vector_paint_get_background()
+    +hb_vector_paint_get_palette()
+    +hb_vector_paint_glyph_or_fail()
+    +hb_vector_paint_set_svg_prefix()
+    +hb_vector_paint_get_svg_prefix()
+
+- Removed API
+  * GPU library:
+    -hb_gpu_shader_fragment_source()   (replaced by hb_gpu_shader_source(stage))
+    -hb_gpu_shader_vertex_source()     (replaced by hb_gpu_shader_source(stage))
+    -hb_gpu_draw_get_extents()         (extents are now an out-parameter of hb_gpu_draw_encode())
+
+  * Vector library:
+    -hb_vector_draw_set_flat()
+    -hb_vector_draw_get_flat()
+    -hb_vector_paint_set_flat()
+    -hb_vector_paint_get_flat()
+
+
+Overview of changes leading to 14.1.0
+Saturday, April 4, 2026
+=====================================
+- GPU library improvements:
+  * Add anti-aliased rendering for small sizes.
+  * Store font scale in blob header.
+  * Port scale/ppem support to MSL, WGSL, and HLSL shaders.
+  * Fix contour breaks and bounds quantization in encode.
+  * Fix garbled rendering after font change in web demo.
+  * Various robustness fixes.
+- Various fuzzing fixes for `harfbuzz-raster`, `harfbuzz-gpu` and
+  `harfbuzz-vector` libraries.
+- Move `HB_NO_CFF` from `HB_LEAN` to `HB_NO_DRAW` closure, and fix
+  `HB_TINY` build.
+- New API:
+  +hb_gpu_draw_set_scale()
+
+
+Overview of changes leading to 14.0.0
+Wednesday, April 1, 2026
+=====================================
+- New `libharfbuzz-gpu` library: GPU text rasterization based on the
+  Slug algorithm by Eric Lengyel.  Encodes glyph outlines on the CPU
+  into compact blobs that the GPU decodes and rasterizes directly in
+  the fragment shader, with no intermediate bitmap atlas.
+  Shader sources provided in GLSL, WGSL, MSL, and HLSL.
+  New `hb-gpu` installed utility for interactive GPU text rendering.
+  Live web demo: https://harfbuzz.github.io/hb-gpu-demo/
+- New `harfbuzz-world.cc` amalgamated source for building a subset of
+  all HarfBuzz libraries into one compilation unit, driven by a custom
+  `hb-features.h`.
+- Updated README with libraries overview and project description.
+- Various bug fixes.
+- New API:
+  +hb_gpu_draw_t
+  +hb_gpu_draw_create_or_fail()
+  +hb_gpu_draw_reference()
+  +hb_gpu_draw_destroy()
+  +hb_gpu_draw_set_user_data()
+  +hb_gpu_draw_get_user_data()
+  +hb_gpu_draw_get_funcs()
+  +hb_gpu_draw_glyph()
+  +hb_gpu_draw_encode()
+  +hb_gpu_draw_get_extents()
+  +hb_gpu_draw_reset()
+  +hb_gpu_draw_recycle_blob()
+  +hb_gpu_shader_lang_t
+  +hb_gpu_shader_fragment_source()
+  +hb_gpu_shader_vertex_source()
+
+
+Overview of changes leading to 13.2.1
+Thursday, March 19, 2026
+=====================================
+- Fix regression in tracing messages from previous release.
+
+
+Overview of changes leading to 13.2.0
+Thursday, March 19, 2026
+=====================================
+- Fix `hb-view` glyph positioning with `--glyphs` input from `hb-shape --ned`.
+- Various fuzzing fixes for `harfbuzz-subset`, `harfbuzz-raster` and
+  `harfbuzz-vector` libraries.
+- Various improvements to tracing messages.
+- Various documentation improvements.
+- New API:
+  +HB_OT_SHAPE_BUFFER_FORMAT_SERIAL
+  +hb_ot_shape_get_buffer_format_serial()
+
+
+Overview of changes leading to 13.1.1
+Friday, March 13, 2026
+=====================================
+- Support gzip-compressed `SVG` glyphs in `harfbuzz-raster` and
+  `harfbuzz-vector` libraries. This new functionality requires `zlib`, and will
+   not be available if HarfBuzz is built without `zlib`.
+- Improve handling of `SVG` glyphs in `harfbuzz-raster` and
+  `harfbuzz-vector` libraries.
+- Further harden application of `stch` feature against malicious fonts.
+- Various fuzzing fixes.
+- Various build fixes:
+  * Add missing `chafa` dependency to `hb-raster` utility, and remove
+    accidental `cairo` dependency.
+  * Don’t build raster and vector fuzzers if the library is disabled.
+  * Add meson options for enabling / disabling `libpng` and `zlib`.
+  * Support building `harfbuzz-raster` and `harfbuzz-vector` libraries with
+    CMake.
+
+
+Overview of changes leading to 13.1.0
+Wednesday, March 11, 2026
+=====================================
+- The `harfbuzz-raster` library can now render bitmap color glyph formats
+  (`CBDT` and `sbix`). It now also has an API to serialize / deserialize images
+  to and from PNGs. This new functionality requires `libpng`, and will not be
+  available if HarfBuzz is built without `libpng`.
+- Install `hb-raster` command line utility.
+- Fix overflow when applying `stch` feature with malicious fonts.
+- Fix memory leaks in `harfbuzz-raster` and `harfbuzz-vector` in error
+  conditions, as well as more robust handling of allocation failures.
+- Various documentation improvements and build fixes.
+- New API:
+  +hb_raster_image_serialize_to_png_or_fail()
+  +hb_raster_image_deserialize_from_png_or_fail()
+
+
+Overview of changes leading to 13.0.1
+Saturday, March 7, 2026
+=====================================
+- Bug fixes in rendering `COLR` v1 fonts.
+- Various build fixes.
+
+
+Overview of changes leading to 13.0.0
+Wednesday, March 4, 2026
+=====================================
+- New experimental drawing and rendering libraries:
+  * New public `hb-vector` API for vector output of glyph outlines. The only
+    supported output format currently is SVG.
+    The new API is available in a separate `harfbuzz-vector` library.
+  * New public `hb-raster` API for rasterizing glyphs to A8 / BGRA32 images.
+    The new API is available in a separate `harfbuzz-raster` library.
+  * Both APIs are still experimental and subject to change.
+  * Both libraries support monochrome as well as vector color glyph formats
+    (`COLR` v0, v1, and `SVG`).
+  * Additionally, `hb-vector` supports also bitmap color glyph formats (`CBDT`
+    and `sbix`).
+  * New command line utilities to accompany the new APIs: `hb-vector` and
+    `hb-raster`. They share many of the same options as `hb-view`.
+
+- New subset flag `HB_SUBSET_FLAGS_DOWNGRADE_CFF2` to convert instantiated
+  `CFF2` table to `CFF `. This options will desubroutinize `CFF2` table and
+  convert it to CID-keyed `CFF` table. This is useful for compatibility with
+  older renderers that do not support `CFF2` table, including embedding
+  instantiated fonts in PDF documents.
+
+- The `hb-view` command-line utility got a few bells and whistles as well,
+  including support for logical / ink extents (with the default being the union
+  of both), stroke, and an option to rotate glyph foreground colors
+  (rainbow coloring).
+
+- New API to inspect color-glyph documents in `SVG` table.
+- New API to signal that the buffer content was changed by the client in
+  message callbacks.
+- Improve `VARC` drawing accuracy with multiple transform / rounding fixes.
+- Don’t reject malformed `cmap` subtables, a regression from 12.3.0 when we
+  stopped sanitizing malformed tables.
+- Disallow calling `hb_buffer_set_message_func()` from within the message
+  callback.
+- Various performance optimizations, fuzzing fixes, and documentation
+  improvements.
+
+- New API:
+
+  * harfbuzz:
+    +hb_buffer_changed()
+    +hb_ot_color_get_svg_document_count()
+    +hb_ot_color_get_svg_document_glyph_range()
+    +hb_ot_color_glyph_get_svg_document_index()
+
+  * harfbuzz-subset:
+    +HB_SUBSET_FLAGS_DOWNGRADE_CFF2
+
+  * harfbuzz-raster:
+    +hb_raster_draw_t
+    +hb_raster_extents_t
+    +hb_raster_format_t
+    +hb_raster_image_t
+    +hb_raster_paint_t
+    +hb_raster_draw_create_or_fail()
+    +hb_raster_draw_destroy()
+    +hb_raster_draw_get_extents()
+    +hb_raster_draw_get_funcs()
+    +hb_raster_draw_get_scale_factor()
+    +hb_raster_draw_get_transform()
+    +hb_raster_draw_get_user_data()
+    +hb_raster_draw_glyph()
+    +hb_raster_draw_recycle_image()
+    +hb_raster_draw_reference()
+    +hb_raster_draw_render()
+    +hb_raster_draw_reset()
+    +hb_raster_draw_set_extents()
+    +hb_raster_draw_set_glyph_extents()
+    +hb_raster_draw_set_scale_factor()
+    +hb_raster_draw_set_transform()
+    +hb_raster_draw_set_user_data()
+    +hb_raster_image_clear()
+    +hb_raster_image_configure()
+    +hb_raster_image_create_or_fail()
+    +hb_raster_image_destroy()
+    +hb_raster_image_get_buffer()
+    +hb_raster_image_get_extents()
+    +hb_raster_image_get_format()
+    +hb_raster_image_get_user_data()
+    +hb_raster_image_reference()
+    +hb_raster_image_set_user_data()
+    +hb_raster_paint_clear_custom_palette_colors()
+    +hb_raster_paint_create_or_fail()
+    +hb_raster_paint_destroy()
+    +hb_raster_paint_get_extents()
+    +hb_raster_paint_get_funcs()
+    +hb_raster_paint_get_scale_factor()
+    +hb_raster_paint_get_transform()
+    +hb_raster_paint_get_user_data()
+    +hb_raster_paint_glyph()
+    +hb_raster_paint_recycle_image()
+    +hb_raster_paint_reference()
+    +hb_raster_paint_render()
+    +hb_raster_paint_reset()
+    +hb_raster_paint_set_custom_palette_color()
+    +hb_raster_paint_set_extents()
+    +hb_raster_paint_set_foreground()
+    +hb_raster_paint_set_glyph_extents()
+    +hb_raster_paint_set_scale_factor()
+    +hb_raster_paint_set_transform()
+    +hb_raster_paint_set_user_data()
+
+  * harfbuzz-vector:
+    +hb_vector_draw_t
+    +hb_vector_extents_mode_t
+    +hb_vector_extents_t
+    +hb_vector_format_t
+    +hb_vector_paint_t
+    +hb_vector_draw_create_or_fail()
+    +hb_vector_draw_destroy()
+    +hb_vector_draw_get_extents()
+    +hb_vector_draw_get_funcs()
+    +hb_vector_draw_get_scale_factor()
+    +hb_vector_draw_get_transform()
+    +hb_vector_draw_get_user_data()
+    +hb_vector_draw_glyph()
+    +hb_vector_draw_recycle_blob()
+    +hb_vector_draw_reference()
+    +hb_vector_draw_render()
+    +hb_vector_draw_reset()
+    +hb_vector_draw_set_extents()
+    +hb_vector_draw_set_glyph_extents()
+    +hb_vector_draw_set_scale_factor()
+    +hb_vector_draw_set_transform()
+    +hb_vector_draw_set_user_data()
+    +hb_vector_paint_clear_custom_palette_colors()
+    +hb_vector_paint_create_or_fail()
+    +hb_vector_paint_destroy()
+    +hb_vector_paint_get_extents()
+    +hb_vector_paint_get_funcs()
+    +hb_vector_paint_get_scale_factor()
+    +hb_vector_paint_get_transform()
+    +hb_vector_paint_get_user_data()
+    +hb_vector_paint_glyph()
+    +hb_vector_paint_recycle_blob()
+    +hb_vector_paint_reference()
+    +hb_vector_paint_render()
+    +hb_vector_paint_reset()
+    +hb_vector_paint_set_custom_palette_color()
+    +hb_vector_paint_set_extents()
+    +hb_vector_paint_set_foreground()
+    +hb_vector_paint_set_glyph_extents()
+    +hb_vector_paint_set_palette()
+    +hb_vector_paint_set_scale_factor()
+    +hb_vector_paint_set_transform()
+    +hb_vector_paint_set_user_data()
+    +hb_vector_svg_paint_set_flat()
+    +hb_vector_svg_paint_set_precision()
+    +hb_vector_svg_set_flat()
+    +hb_vector_svg_set_precision()
+
+
 Overview of changes leading to 12.3.2
 Tuesday, January 24, 2026
 =====================================
 - Fix padding `gvar` table during subsetting when the original font uses long
-  format and subset font using short format.
+  format and subset font uses short format.
 - Various fuzzing fixes.
 - Fix NULL pointer deference when malloc fails.
+
 
 Overview of changes leading to 12.3.1
 Tuesday, January 20, 2026
@@ -3982,5 +4945,4 @@ Summary of API changes follows.
     hb_version()
     hb_version_string()
     hb_version_check()
-
 

@@ -29,7 +29,7 @@
 /* Unit tests for hb-buffer.h */
 
 
-static const char utf8[10] = "ab\360\240\200\200defg";
+static const char utf8[10] = {'a', 'b', '\360', '\240', '\200', '\200', 'd', 'e', 'f', 'g'};
 static const uint16_t utf16[8] = {'a', 'b', 0xD840, 0xDC00, 'd', 'e', 'f', 'g'};
 static const uint32_t utf32[7] = {'a', 'b', 0x20000, 'd', 'e', 'f', 'g'};
 
@@ -180,6 +180,159 @@ test_buffer_properties (gpointer fixture_, gconstpointer user_data HB_UNUSED)
 }
 
 static void
+test_buffer_create_similar (void)
+{
+  hb_buffer_t *b;
+  hb_buffer_t *similar;
+  hb_unicode_funcs_t *ufuncs;
+
+  b = hb_buffer_create ();
+  ufuncs = hb_unicode_funcs_create (NULL);
+  hb_buffer_set_unicode_funcs (b, ufuncs);
+  hb_unicode_funcs_destroy (ufuncs);
+
+  hb_buffer_set_flags (b, HB_BUFFER_FLAG_BOT | HB_BUFFER_FLAG_EOT);
+  hb_buffer_set_cluster_level (b, HB_BUFFER_CLUSTER_LEVEL_CHARACTERS);
+  hb_buffer_set_replacement_codepoint (b, 0x25CCu);
+  hb_buffer_set_invisible_glyph (b, 3);
+  hb_buffer_set_not_found_glyph (b, 4);
+  hb_buffer_set_not_found_variation_selector_glyph (b, 5);
+  hb_buffer_set_random_state (b, 23);
+  hb_buffer_add_utf8 (b, "abc", -1, 0, -1);
+
+  similar = hb_buffer_create_similar (b);
+
+  g_assert_true (similar != b);
+  g_assert_cmpint (hb_buffer_get_length (similar), ==, 0);
+  g_assert_true (hb_buffer_get_content_type (similar) == HB_BUFFER_CONTENT_TYPE_INVALID);
+
+  g_assert_true (hb_buffer_get_unicode_funcs (similar) == ufuncs);
+  g_assert_true (hb_buffer_get_flags (similar) == (HB_BUFFER_FLAG_BOT | HB_BUFFER_FLAG_EOT));
+  g_assert_true (hb_buffer_get_cluster_level (similar) == HB_BUFFER_CLUSTER_LEVEL_CHARACTERS);
+  g_assert_cmphex (hb_buffer_get_replacement_codepoint (similar), ==, 0x25CCu);
+  g_assert_cmphex (hb_buffer_get_invisible_glyph (similar), ==, 3);
+  g_assert_cmphex (hb_buffer_get_not_found_glyph (similar), ==, 4);
+  g_assert_cmphex (hb_buffer_get_not_found_variation_selector_glyph (similar), ==, 5);
+  g_assert_cmpint (hb_buffer_get_random_state (similar), ==, 1);
+
+  hb_buffer_clear_contents (b);
+
+  g_assert_cmpint (hb_buffer_get_length (b), ==, 0);
+  g_assert_true (hb_buffer_get_content_type (b) == HB_BUFFER_CONTENT_TYPE_INVALID);
+  g_assert_true (hb_buffer_get_unicode_funcs (b) == ufuncs);
+  g_assert_true (hb_buffer_get_flags (b) == (HB_BUFFER_FLAG_BOT | HB_BUFFER_FLAG_EOT));
+  g_assert_true (hb_buffer_get_cluster_level (b) == HB_BUFFER_CLUSTER_LEVEL_CHARACTERS);
+  g_assert_cmphex (hb_buffer_get_replacement_codepoint (b), ==, 0x25CCu);
+  g_assert_cmphex (hb_buffer_get_invisible_glyph (b), ==, 3);
+  g_assert_cmphex (hb_buffer_get_not_found_glyph (b), ==, 4);
+  g_assert_cmphex (hb_buffer_get_not_found_variation_selector_glyph (b), ==, 5);
+  g_assert_cmpint (hb_buffer_get_random_state (b), ==, 1);
+
+  hb_buffer_set_random_state (b, 23);
+  hb_buffer_reset (b);
+
+  g_assert_cmpint (hb_buffer_get_length (b), ==, 0);
+  g_assert_true (hb_buffer_get_content_type (b) == HB_BUFFER_CONTENT_TYPE_INVALID);
+  g_assert_true (hb_buffer_get_unicode_funcs (b) == hb_unicode_funcs_get_default ());
+  g_assert_true (hb_buffer_get_flags (b) == HB_BUFFER_FLAG_DEFAULT);
+  g_assert_true (hb_buffer_get_cluster_level (b) == HB_BUFFER_CLUSTER_LEVEL_DEFAULT);
+  g_assert_cmphex (hb_buffer_get_replacement_codepoint (b), ==, HB_BUFFER_REPLACEMENT_CODEPOINT_DEFAULT);
+  g_assert_cmphex (hb_buffer_get_invisible_glyph (b), ==, 0);
+  g_assert_cmphex (hb_buffer_get_not_found_glyph (b), ==, 0);
+  g_assert_cmphex (hb_buffer_get_not_found_variation_selector_glyph (b), ==, HB_CODEPOINT_INVALID);
+  g_assert_cmpint (hb_buffer_get_random_state (b), ==, 1);
+
+  hb_buffer_destroy (similar);
+  hb_buffer_destroy (b);
+}
+
+#if !defined(HB_NO_BUFFER_MESSAGE) && !defined(HB_NO_OT_SHAPE)
+typedef struct
+{
+  unsigned int calls;
+  unsigned int destroyed;
+} message_data_t;
+
+static hb_bool_t
+buffer_message (hb_buffer_t *buffer HB_UNUSED, hb_font_t *font HB_UNUSED,
+                const char *message, void *user_data)
+{
+  message_data_t *data = user_data;
+  data->calls++;
+  return strncmp (message, "start lookup", 12) != 0;
+}
+
+static void
+buffer_message_destroy (void *user_data)
+{
+  message_data_t *data = user_data;
+  data->destroyed++;
+}
+
+static void
+shape_buffer_message (hb_buffer_t *buffer, hb_font_t *font,
+                      unsigned int expected_length)
+{
+  const char *shapers[] = {"ot", NULL};
+  hb_buffer_add_utf8 (buffer, "fi", -1, 0, -1);
+  hb_buffer_guess_segment_properties (buffer);
+  g_assert_true (hb_shape_full (font, buffer, NULL, 0, shapers));
+  g_assert_cmpuint (hb_buffer_get_length (buffer), ==, expected_length);
+}
+
+static void
+test_buffer_message_lifetime (void)
+{
+  hb_face_t *face = hb_test_open_font_file ("fonts/Roboto-Regular.gsub.fi.ttf");
+  hb_font_t *font = hb_font_create (face);
+  hb_buffer_t *buffer = hb_buffer_create ();
+  message_data_t first = {0, 0}, second = {0, 0}, last = {0, 0};
+  hb_user_data_key_t key = {0};
+
+  g_assert_true (hb_buffer_set_user_data (buffer, &key, &first, NULL, FALSE));
+  hb_buffer_set_message_func (buffer, buffer_message, &first, buffer_message_destroy);
+  shape_buffer_message (buffer, font, 2);
+  g_assert_cmpuint (first.calls, >, 0);
+  unsigned int calls = first.calls;
+
+  hb_buffer_clear_contents (buffer);
+  g_assert_cmpuint (first.destroyed, ==, 0);
+  shape_buffer_message (buffer, font, 2);
+  g_assert_cmpuint (first.calls, >, calls);
+  calls = first.calls;
+
+  hb_buffer_reset (buffer);
+  g_assert_cmpuint (first.destroyed, ==, 0);
+  g_assert_true (hb_buffer_get_user_data (buffer, &key) == &first);
+  shape_buffer_message (buffer, font, 2);
+  g_assert_cmpuint (first.calls, >, calls);
+
+  hb_buffer_set_message_func (buffer, buffer_message, &second, buffer_message_destroy);
+  g_assert_cmpuint (first.destroyed, ==, 1);
+  hb_buffer_clear_contents (buffer);
+  shape_buffer_message (buffer, font, 2);
+  g_assert_cmpuint (second.calls, >, 0);
+  calls = second.calls;
+
+  hb_buffer_set_message_func (buffer, NULL, NULL, NULL);
+  g_assert_cmpuint (second.destroyed, ==, 1);
+  hb_buffer_clear_contents (buffer);
+  shape_buffer_message (buffer, font, 1);
+  g_assert_cmpuint (second.calls, ==, calls);
+
+  hb_buffer_set_message_func (buffer, buffer_message, &last, buffer_message_destroy);
+  hb_buffer_reset (buffer);
+  g_assert_cmpuint (last.destroyed, ==, 0);
+  hb_buffer_destroy (buffer);
+  g_assert_cmpuint (first.destroyed, ==, 1);
+  g_assert_cmpuint (second.destroyed, ==, 1);
+  g_assert_cmpuint (last.destroyed, ==, 1);
+  hb_font_destroy (font);
+  hb_face_destroy (face);
+}
+#endif
+
+static void
 test_buffer_contents (gpointer fixture_, gconstpointer user_data)
 {
   fixture_t *fixture = fixture_;
@@ -321,6 +474,77 @@ test_buffer_positions (gpointer fixture_, gconstpointer user_data HB_UNUSED)
   /* test reset clears content */
   hb_buffer_reset (b);
   g_assert_cmpint (hb_buffer_get_length (b), ==, 0);
+}
+
+static void
+test_buffer_diff_positions (void)
+{
+  hb_buffer_t *buffer = hb_buffer_create ();
+  hb_buffer_t *reference = hb_buffer_create ();
+
+  hb_buffer_add (buffer, 1, 0);
+  hb_buffer_add (reference, 1, 0);
+  hb_buffer_set_content_type (buffer, HB_BUFFER_CONTENT_TYPE_GLYPHS);
+  hb_buffer_set_content_type (reference, HB_BUFFER_CONTENT_TYPE_GLYPHS);
+
+  hb_buffer_get_glyph_positions (buffer, NULL)[0].x_advance = INT32_MIN;
+  hb_buffer_get_glyph_positions (reference, NULL)[0].x_advance = INT32_MAX;
+
+  g_assert_true (hb_buffer_diff (buffer, reference, (hb_codepoint_t) -1, 1) &
+		 HB_BUFFER_DIFF_FLAG_POSITION_MISMATCH);
+
+  hb_buffer_destroy (buffer);
+  hb_buffer_destroy (reference);
+}
+
+static void
+check_added_positions_zero (hb_buffer_t *b)
+{
+  unsigned len, i;
+  hb_glyph_position_t *pos;
+
+  /* The array is zero-filled the first time positions are requested;
+   * items added afterwards must not expose uninitialized memory or
+   * positions left from earlier contents. */
+  hb_buffer_add_utf8 (b, "a", -1, 0, -1);
+  pos = hb_buffer_get_glyph_positions (b, &len);
+  g_assert_cmpuint (len, ==, 1);
+  g_assert_cmpint (pos[0].x_advance, ==, 0);
+
+  hb_buffer_add_utf8 (b, "bcdefghijklmnopqrstuvwxyz", -1, 0, -1);
+  hb_buffer_add (b, 'z', 0);
+  pos = hb_buffer_get_glyph_positions (b, &len);
+  g_assert_cmpuint (len, ==, 27);
+  for (i = 1; i < len; i++)
+  {
+    g_assert_cmpint (pos[i].x_advance, ==, 0);
+    g_assert_cmpint (pos[i].y_advance, ==, 0);
+    g_assert_cmpint (pos[i].x_offset, ==, 0);
+    g_assert_cmpint (pos[i].y_offset, ==, 0);
+  }
+}
+
+static void
+test_buffer_added_positions (void)
+{
+  hb_buffer_t *b = hb_buffer_create ();
+  unsigned len, i;
+  hb_glyph_position_t *pos;
+
+  check_added_positions_zero (b);
+
+  /* Leave positions behind, then reuse the buffer. */
+  pos = hb_buffer_get_glyph_positions (b, &len);
+  for (i = 0; i < len; i++)
+    pos[i].x_advance = pos[i].y_advance = pos[i].x_offset = pos[i].y_offset = 1000 + i;
+
+  hb_buffer_reset (b);
+  check_added_positions_zero (b);
+
+  hb_buffer_clear_contents (b);
+  check_added_positions_zero (b);
+
+  hb_buffer_destroy (b);
 }
 
 static void
@@ -784,6 +1008,32 @@ static const utf32_conversion_test_t utf32_conversion_tests[] = {
 };
 
 static void
+test_buffer_utf16_growth (void)
+{
+  uint16_t text[300];
+  for (unsigned i = 0; i < G_N_ELEMENTS (text); i += 3)
+  {
+    text[i] = 0xD83D;
+    text[i + 1] = 0xDE00;
+    text[i + 2] = 'a';
+  }
+
+  hb_buffer_t *buffer = hb_buffer_create ();
+  hb_buffer_add_utf16 (buffer, text, G_N_ELEMENTS (text), 0, -1);
+  unsigned count;
+  hb_glyph_info_t *info = hb_buffer_get_glyph_infos (buffer, &count);
+  g_assert_cmpuint (count, ==, 200);
+  for (unsigned i = 0; i < count; i += 2)
+  {
+    g_assert_cmpuint (info[i].codepoint, ==, 0x1F600);
+    g_assert_cmpuint (info[i].cluster, ==, i / 2 * 3);
+    g_assert_cmpuint (info[i + 1].codepoint, ==, 'a');
+    g_assert_cmpuint (info[i + 1].cluster, ==, i / 2 * 3 + 2);
+  }
+  hb_buffer_destroy (buffer);
+}
+
+static void
 test_buffer_utf32_conversion (void)
 {
   hb_buffer_t *b;
@@ -860,6 +1110,18 @@ test_buffer_empty (void)
   test_empty (b);
 
   g_assert_true (!hb_buffer_allocation_successful (b));
+
+  /* Setters must not write into the shared empty buffer. */
+  hb_buffer_set_direction (b, HB_DIRECTION_RTL);
+  hb_buffer_set_not_found_glyph (b, 42);
+  hb_buffer_set_not_found_variation_selector_glyph (b, 77);
+  hb_buffer_guess_segment_properties (b);
+
+  g_assert_cmpint (hb_buffer_get_direction (b), ==, HB_DIRECTION_INVALID);
+  g_assert_cmpint (hb_buffer_get_script (b), ==, HB_SCRIPT_INVALID);
+  g_assert_true (hb_buffer_get_language (b) == HB_LANGUAGE_INVALID);
+  g_assert_cmpint (hb_buffer_get_not_found_glyph (b), ==, 0);
+  g_assert_cmpint (hb_buffer_get_not_found_variation_selector_glyph (b), ==, HB_CODEPOINT_INVALID);
 }
 
 typedef struct {
@@ -946,6 +1208,162 @@ test_buffer_serialize_deserialize (void)
 
 }
 
+typedef enum {
+  DESERIALIZE_UNICODE,
+  DESERIALIZE_GLYPHS,
+  DESERIALIZE_GLYPH_NAMES,
+} deserialize_type_t;
+
+static void
+test_buffer_deserialize2 (gconstpointer user_data)
+{
+  deserialize_type_t type = GPOINTER_TO_INT (user_data);
+  hb_font_t *font = NULL;
+  if (type == DESERIALIZE_GLYPH_NAMES)
+  {
+    hb_face_t *face = hb_test_open_font_file ("fonts/adwaita.ttf");
+    font = hb_font_create (face);
+    hb_face_destroy (face);
+  }
+
+  const struct {
+    hb_buffer_serialize_format_t format;
+    const char *unicode;
+    const char *glyphs;
+    hb_bool_t immutable;
+  } tests[] = {
+    { HB_BUFFER_SERIALIZE_FORMAT_TEXT, "<U+0041=0|U+0042=1>", "[1=0@2,3+4,5|2=1+6]", FALSE },
+    { HB_BUFFER_SERIALIZE_FORMAT_JSON, "[{\"u\":65,\"cl\":0},{\"u\":66,\"cl\":1}]",
+      "[{\"g\":1,\"cl\":0,\"dx\":2,\"dy\":3,\"ax\":4,\"ay\":5},{\"g\":2,\"cl\":1}]", FALSE },
+    { HB_BUFFER_SERIALIZE_FORMAT_TEXT, "<U+0041=0>", "[icon0=0+10]", FALSE },
+    { HB_BUFFER_SERIALIZE_FORMAT_JSON, "[{\"u\":65}]", "[{\"g\":\"icon0\",\"ax\":10}]", FALSE },
+    { HB_BUFFER_SERIALIZE_FORMAT_TEXT, "<U+0041=0|U+0042=?>", "[1=0|2=?]", FALSE },
+    { HB_BUFFER_SERIALIZE_FORMAT_JSON, "[{\"u\":65},?]", "[{\"g\":1},?]", FALSE },
+    { HB_BUFFER_SERIALIZE_FORMAT_TEXT, "<U+0041=0|U+0042=4294967296>", "[1=0|2=4294967296]", FALSE },
+    { HB_BUFFER_SERIALIZE_FORMAT_JSON, "[{\"u\":65},{\"u\":4294967296}]",
+      "[{\"g\":1},{\"g\":2,\"ax\":2147483648}]", FALSE },
+    { HB_BUFFER_SERIALIZE_FORMAT_TEXT, "", "", FALSE },
+    { HB_BUFFER_SERIALIZE_FORMAT_INVALID, "<U+0041=0>", "[1=0]", FALSE },
+    { HB_BUFFER_SERIALIZE_FORMAT_TEXT, "<U+0041=0>", "[1=0]", TRUE },
+    { HB_BUFFER_SERIALIZE_FORMAT_JSON, "[{\"u\":65}]", "[{\"g\":1}]", TRUE },
+  };
+
+  for (unsigned int i = 0; i < G_N_ELEMENTS (tests); i++)
+  {
+    const char *contents = type == DESERIALIZE_UNICODE ? tests[i].unicode : tests[i].glyphs;
+    int length = strlen (contents);
+
+    for (int buf_len = -1; buf_len <= length; buf_len++)
+    {
+      char *buf = buf_len == -1 ? g_strdup (contents) : g_malloc (buf_len);
+      if (buf_len > 0)
+	memcpy (buf, contents, buf_len);
+
+      hb_buffer_t *reference = tests[i].immutable ? hb_buffer_get_empty () : hb_buffer_create ();
+      hb_buffer_t *buffer = tests[i].immutable ? hb_buffer_get_empty () : hb_buffer_create ();
+
+      g_test_message ("deserialize test #%u, length %d", i, buf_len);
+
+      for (unsigned int repeat = 0; repeat < 2; repeat++)
+      {
+	const char *end;
+	unsigned int consumed = (unsigned int) -1;
+	hb_bool_t expected, result;
+
+	if (type != DESERIALIZE_UNICODE)
+	{
+	  expected = hb_buffer_deserialize_glyphs (reference, buf, buf_len, &end,
+						   font, tests[i].format);
+	  result = hb_buffer_deserialize_glyphs2 (buffer, buf, buf_len,
+						  repeat ? NULL : &consumed,
+						  font, tests[i].format);
+	}
+	else
+	{
+	  expected = hb_buffer_deserialize_unicode (reference, buf, buf_len, &end,
+						    tests[i].format);
+	  result = hb_buffer_deserialize_unicode2 (buffer, buf, buf_len,
+						   repeat ? NULL : &consumed,
+						   tests[i].format);
+	}
+
+	g_assert_cmpint (result, ==, expected);
+	if (!repeat)
+	  g_assert_cmpuint (consumed, ==, end == buf ? 0 : end - buf);
+	g_assert_cmpint (hb_buffer_get_content_type (buffer), ==,
+			 hb_buffer_get_content_type (reference));
+	g_assert_cmpint (hb_buffer_has_positions (buffer), ==,
+			 hb_buffer_has_positions (reference));
+	g_assert_cmpint (hb_buffer_diff (buffer, reference, (hb_codepoint_t) -1, 0), ==,
+			 HB_BUFFER_DIFF_FLAG_EQUAL);
+      }
+
+      hb_buffer_destroy (buffer);
+      hb_buffer_destroy (reference);
+      g_free (buf);
+    }
+  }
+
+  hb_font_destroy (font);
+}
+
+static void
+test_buffer_serialize_no_advances (void)
+{
+  hb_face_t *face = hb_test_open_font_file_with_index ("fonts/Roboto-Regular.ac.ttf", 0);
+  hb_font_t *font = hb_font_create(face);
+
+  hb_buffer_t *buffer = hb_buffer_create();
+  hb_buffer_add_utf8(buffer, "aaa", -1, 0, -1);
+  hb_buffer_guess_segment_properties(buffer);
+  hb_shape(font, buffer, NULL, 0);
+
+  unsigned int num_glyphs = hb_buffer_get_length(buffer);
+
+  {
+    char test[32];
+    unsigned int start = 0;
+    GString *gstr = g_string_new ("");
+    while (start < num_glyphs)
+    {
+      unsigned int consumed;
+      start += hb_buffer_serialize(buffer, start, num_glyphs,
+                                  test, sizeof(test), &consumed,
+                                  font, HB_BUFFER_SERIALIZE_FORMAT_TEXT,
+                                  HB_BUFFER_SERIALIZE_FLAG_NO_ADVANCES);
+      if (consumed == 0) break;
+      g_string_append_len (gstr, test, consumed);
+    }
+    g_assert_cmpstr (gstr->str, ==, "[gid1=0|gid1=1@1114,0|gid1=2@2228,0]");
+    g_string_free (gstr, TRUE);
+  }
+
+  {
+    char test[64];
+    unsigned int start = 0;
+    GString *gstr = g_string_new ("");
+    while (start < num_glyphs)
+    {
+      unsigned int consumed;
+      start += hb_buffer_serialize(buffer, start, num_glyphs,
+                                  test, sizeof(test), &consumed,
+                                  font, HB_BUFFER_SERIALIZE_FORMAT_JSON,
+                                  HB_BUFFER_SERIALIZE_FLAG_NO_ADVANCES);
+      if (consumed == 0) break;
+      g_string_append_len (gstr, test, consumed);
+    }
+    g_assert_cmpstr (gstr->str, ==, "\
+[{\"g\":\"gid1\",\"cl\":0,\"dx\":0,\"dy\":0},\
+{\"g\":\"gid1\",\"cl\":1,\"dx\":1114,\"dy\":0},\
+{\"g\":\"gid1\",\"cl\":2,\"dx\":2228,\"dy\":0}]");
+    g_string_free (gstr, TRUE);
+  }
+
+  hb_font_destroy (font);
+  hb_face_destroy (face);
+  hb_buffer_destroy (buffer);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -968,9 +1386,20 @@ main (int argc, char **argv)
   hb_test_add (test_buffer_utf8_conversion);
   hb_test_add (test_buffer_utf8_validity);
   hb_test_add (test_buffer_utf16_conversion);
+  hb_test_add (test_buffer_utf16_growth);
   hb_test_add (test_buffer_utf32_conversion);
   hb_test_add (test_buffer_empty);
+  hb_test_add (test_buffer_diff_positions);
+  hb_test_add (test_buffer_added_positions);
+  hb_test_add (test_buffer_create_similar);
+#if !defined(HB_NO_BUFFER_MESSAGE) && !defined(HB_NO_OT_SHAPE)
+  hb_test_add (test_buffer_message_lifetime);
+#endif
   hb_test_add (test_buffer_serialize_deserialize);
+  hb_test_add_data_flavor (GINT_TO_POINTER (DESERIALIZE_GLYPHS), "glyphs", test_buffer_deserialize2);
+  hb_test_add_data_flavor (GINT_TO_POINTER (DESERIALIZE_GLYPH_NAMES), "glyph-names", test_buffer_deserialize2);
+  hb_test_add_data_flavor (GINT_TO_POINTER (DESERIALIZE_UNICODE), "unicode", test_buffer_deserialize2);
+  hb_test_add (test_buffer_serialize_no_advances);
 
   return hb_test_run();
 }

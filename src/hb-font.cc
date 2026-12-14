@@ -406,14 +406,15 @@ hb_font_get_glyph_h_origins_default (hb_font_t *font HB_UNUSED,
 {
   if (font->has_glyph_h_origin_func_set ())
   {
+    hb_bool_t ret = true;
     for (unsigned int i = 0; i < count; i++)
     {
-      font->get_glyph_h_origin (*first_glyph, first_x, first_y, false);
+      ret &= font->get_glyph_h_origin (*first_glyph, first_x, first_y, false);
       first_glyph = &StructAtOffsetUnaligned<hb_codepoint_t> (first_glyph, glyph_stride);
       first_x = &StructAtOffsetUnaligned<hb_position_t> (first_x, x_stride);
       first_y = &StructAtOffsetUnaligned<hb_position_t> (first_y, y_stride);
     }
-    return true;
+    return ret;
   }
 
   hb_bool_t ret = font->parent->get_glyph_h_origins (count,
@@ -448,14 +449,15 @@ hb_font_get_glyph_v_origins_default (hb_font_t *font HB_UNUSED,
 {
   if (font->has_glyph_v_origin_func_set ())
   {
+    hb_bool_t ret = true;
     for (unsigned int i = 0; i < count; i++)
     {
-      font->get_glyph_v_origin (*first_glyph, first_x, first_y, false);
+      ret &= font->get_glyph_v_origin (*first_glyph, first_x, first_y, false);
       first_glyph = &StructAtOffsetUnaligned<hb_codepoint_t> (first_glyph, glyph_stride);
       first_x = &StructAtOffsetUnaligned<hb_position_t> (first_x, x_stride);
       first_y = &StructAtOffsetUnaligned<hb_position_t> (first_y, y_stride);
     }
-    return true;
+    return ret;
   }
 
   hb_bool_t ret = font->parent->get_glyph_v_origins (count,
@@ -727,6 +729,31 @@ hb_draw_close_path_default (hb_draw_funcs_t *dfuncs HB_UNUSED, void *draw_data,
   hb_font_draw_glyph_default_adaptor_t *adaptor = (hb_font_draw_glyph_default_adaptor_t *) draw_data;
 
   adaptor->draw_funcs->emit_close_path (adaptor->draw_data, *st);
+}
+
+static hb_bool_t
+hb_draw_set_budget_default (hb_draw_funcs_t *dfuncs HB_UNUSED, void *draw_data,
+			    int64_t budget,
+			    void *user_data HB_UNUSED)
+{
+  hb_font_draw_glyph_default_adaptor_t *adaptor = (hb_font_draw_glyph_default_adaptor_t *) draw_data;
+  return adaptor->draw_funcs->set_budget (adaptor->draw_data, budget);
+}
+
+static int64_t
+hb_draw_get_budget_default (hb_draw_funcs_t *dfuncs HB_UNUSED, void *draw_data,
+			    void *user_data HB_UNUSED)
+{
+  hb_font_draw_glyph_default_adaptor_t *adaptor = (hb_font_draw_glyph_default_adaptor_t *) draw_data;
+  return adaptor->draw_funcs->get_budget (adaptor->draw_data);
+}
+
+static int64_t *
+hb_draw_get_budget_remaining_default (hb_draw_funcs_t *dfuncs HB_UNUSED, void *draw_data,
+				      void *user_data HB_UNUSED)
+{
+  hb_font_draw_glyph_default_adaptor_t *adaptor = (hb_font_draw_glyph_default_adaptor_t *) draw_data;
+  return adaptor->draw_funcs->get_budget_remaining_ptr (adaptor->draw_data);
 }
 
 static const hb_draw_funcs_t _hb_draw_funcs_default = {
@@ -1001,25 +1028,25 @@ _hb_font_funcs_set_middle (hb_font_funcs_t   *ffuncs,
 			   void              *user_data,
 			   hb_destroy_func_t  destroy)
 {
+  auto destroy_guard = hb_make_scope_guard ([&]() {
+    if (destroy) destroy (user_data);
+  });
+
   if (user_data && !ffuncs->user_data)
   {
     ffuncs->user_data = (decltype (ffuncs->user_data)) hb_calloc (1, sizeof (*ffuncs->user_data));
     if (unlikely (!ffuncs->user_data))
-      goto fail;
+      return false;
   }
   if (destroy && !ffuncs->destroy)
   {
     ffuncs->destroy = (decltype (ffuncs->destroy)) hb_calloc (1, sizeof (*ffuncs->destroy));
     if (unlikely (!ffuncs->destroy))
-      goto fail;
+      return false;
   }
 
+  destroy_guard.release ();
   return true;
-
-fail:
-  if (destroy)
-    (destroy) (user_data);
-  return false;
 }
 
 #define HB_FONT_FUNC_IMPLEMENT(get_,name) \
@@ -1625,11 +1652,12 @@ hb_font_draw_glyph_or_fail (hb_font_t *font,
  *
  * Paints a color glyph.
  *
- * This function is similar to, but lower-level than,
- * hb_font_paint_glyph(). It is suitable for clients that
- * need more control.  If there are no color glyphs available,
- * it will return `false`. The client can then fall back to
- * hb_font_draw_glyph_or_fail() for the monochrome outline glyph.
+ * Succeeds if @glyph has color paint layers (COLRv0),
+ * a color paint graph (COLRv1), or a bitmap image that the
+ * font's callbacks render successfully.  Returns `false` if
+ * the font has no color data for @glyph; the client can then
+ * fall back to hb_font_draw_glyph_or_fail() for the monochrome
+ * outline.
  *
  * The painting instructions are returned by way of calls to
  * the callbacks of the @funcs object, with @paint_data passed
@@ -1667,9 +1695,7 @@ hb_font_t::paint_glyph (hb_codepoint_t glyph,
     return;
 
   /* Fallback for outline glyph. */
-  paint_funcs->push_clip_glyph (paint_data, glyph, this);
-  paint_funcs->color (paint_data, true, foreground);
-  paint_funcs->pop_clip (paint_data);
+  paint_funcs->fill_glyph (paint_data, glyph, this, true, foreground);
 }
 
 
@@ -2098,6 +2124,20 @@ _hb_font_create (hb_face_t *face)
   return font;
 }
 
+static void
+_hb_font_init_variations (hb_font_t *font HB_UNUSED, hb_face_t *face HB_UNUSED)
+{
+#ifndef HB_NO_VAR
+  if (likely (face))
+  {
+    if (face->index >> 16)
+      hb_font_set_var_named_instance (font, (face->index >> 16) - 1);
+    else
+      hb_font_set_variations (font, nullptr, 0);
+  }
+#endif
+}
+
 /**
  * hb_font_create:
  * @face: a face.
@@ -2122,14 +2162,25 @@ hb_font_create (hb_face_t *face)
 
   hb_font_set_funcs_using (font, nullptr);
 
+  _hb_font_init_variations (font, face);
+
+  return font;
+}
+
+hb_font_t *
+hb_font_create_without_funcs_or_fail (hb_face_t *face)
+{
+  hb_font_t *font = _hb_font_create (face);
+  if (unlikely (font == hb_font_get_empty ()))
+    return nullptr;
+
+  _hb_font_init_variations (font, face);
+
 #ifndef HB_NO_VAR
-  // Initialize variations.
-  if (likely (face))
+  if (unlikely (font->num_coords != hb_ot_var_get_axis_count (font->face)))
   {
-    if (face->index >> 16)
-      hb_font_set_var_named_instance (font, (face->index >> 16) - 1);
-    else
-      hb_font_set_variations (font, nullptr, 0);
+    hb_font_destroy (font);
+    return nullptr;
   }
 #endif
 
@@ -2414,6 +2465,10 @@ hb_font_set_parent (hb_font_t *font,
   if (!parent)
     parent = hb_font_get_empty ();
 
+  for (hb_font_t *p = parent; p && p != hb_font_get_empty(); p = p->parent)
+    if (p == font)
+      return; /* Would create a cycle - reject */
+
   hb_font_t *old = font->parent;
 
   font->parent = hb_font_reference (parent);
@@ -2439,39 +2494,24 @@ hb_font_get_parent (hb_font_t *font)
   return font->parent;
 }
 
+#ifndef HB_DISABLE_DEPRECATED
 /**
  * hb_font_set_face:
- * @font: #hb_font_t to work upon
- * @face: The #hb_face_t to assign
+ * @font: A font
+ * @face: (nullable): A face
  *
- * Sets @face as the font-face value of @font.
+ * This function does nothing. To use another face, create a new font
+ * with hb_font_create().
  *
  * Since: 1.4.3
+ * Deprecated: 15.0.0: Use hb_font_create() instead.
  **/
 void
-hb_font_set_face (hb_font_t *font,
-		  hb_face_t *face)
+hb_font_set_face (hb_font_t *font HB_UNUSED,
+		  hb_face_t *face HB_UNUSED)
 {
-  if (hb_object_is_immutable (font))
-    return;
-
-  if (face == font->face)
-    return;
-
-  if (unlikely (!face))
-    face = hb_face_get_empty ();
-
-  hb_face_t *old = font->face;
-
-  hb_face_make_immutable (face);
-  font->face = hb_face_reference (face);
-  font->changed ();
-
-  hb_face_destroy (old);
-
-  font->changed ();
-  font->serial_coords = font->serial;
 }
+#endif
 
 /**
  * hb_font_get_face:
@@ -2493,9 +2533,9 @@ hb_font_get_face (hb_font_t *font)
 /**
  * hb_font_set_funcs:
  * @font: #hb_font_t to work upon
- * @klass: (closure font_data) (destroy destroy) (scope notified): The font-functions structure.
+ * @klass: The font-functions structure.
  * @font_data: Data to attach to @font
- * @destroy: (nullable): The function to call when @font_data is not needed anymore
+ * @destroy: (nullable) (scope async) (closure font_data): The function to call when @font_data is not needed anymore
  *
  * Replaces the font-functions structure attached to a font, updating
  * the font's user-data with @font-data and the @destroy callback.
@@ -2533,8 +2573,8 @@ hb_font_set_funcs (hb_font_t         *font,
 /**
  * hb_font_set_funcs_data:
  * @font: #hb_font_t to work upon
- * @font_data: (destroy destroy) (scope notified): Data to attach to @font
- * @destroy: (nullable): The function to call when @font_data is not needed anymore
+ * @font_data: Data to attach to @font
+ * @destroy: (nullable) (scope async) (closure font_data): The function to call when @font_data is not needed anymore
  *
  * Replaces the user data attached to a font, updating the font's
  * @destroy callback.
@@ -2585,19 +2625,49 @@ static const struct supported_font_funcs_t {
 #endif
 };
 
+#ifndef HB_NO_GETENV
+static inline void free_static_funcs_name ();
+
+static struct hb_funcs_name_lazy_loader_t : hb_lazy_loader_t<char,
+							  hb_funcs_name_lazy_loader_t>
+{
+  static char *create ()
+  {
+    const char *env = getenv ("HB_FONT_FUNCS");
+    if (!env || !env[0])
+      return nullptr;
+
+    /* Duplicate the value and hold onto it: the environment storage is owned
+     * by the C runtime or the caller and may change after this lookup. */
+    size_t len = strlen (env) + 1;
+    char *name = (char *) hb_malloc (len);
+    if (unlikely (!name))
+      return nullptr;
+    hb_memcpy (name, env, len);
+
+    hb_atexit (free_static_funcs_name);
+
+    return name;
+  }
+  static void destroy (char *p)
+  { hb_free (p); }
+  static const char *get_null ()
+  { return ""; }
+} static_funcs_name;
+
+static inline void free_static_funcs_name ()
+{
+  static_funcs_name.free_instance ();
+}
+#endif
+
 static const char *get_default_funcs_name ()
 {
-  static hb_atomic_t<const char *> static_funcs_name;
-  const char *name = static_funcs_name.get_acquire ();
-  if (!name)
-  {
-    name = getenv ("HB_FONT_FUNCS");
-    if (!name)
-      name = "";
-    if (!static_funcs_name.cmpexch (nullptr, name))
-      name = static_funcs_name.get_acquire ();
-  }
-  return name;
+#ifndef HB_NO_GETENV
+  return static_funcs_name.get ();
+#else
+  return "";
+#endif
 }
 
 /**
@@ -3110,9 +3180,8 @@ hb_font_set_variation (hb_font_t *font,
   }
 
   /* Initialize design coords. */
-  if (font->design_coords)
+  if (font->design_coords && font->num_coords == coords_length)
   {
-    assert (coords_length == font->num_coords);
     for (unsigned int i = 0; i < coords_length; i++)
       design_coords[i] = font->design_coords[i];
   }
@@ -3183,7 +3252,7 @@ hb_font_set_var_coords_design (hb_font_t    *font,
   for (unsigned int i = input_coords_length; i < coords_length; i++)
     design_coords[i] = axes[i].get_default ();
 
-  hb_ot_var_normalize_coords (font->face, coords_length, coords, normalized);
+  hb_ot_var_normalize_coords (font->face, coords_length, design_coords, normalized);
   _hb_font_adopt_var_coords (font, normalized, design_coords, coords_length);
 }
 

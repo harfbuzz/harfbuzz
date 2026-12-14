@@ -13,14 +13,14 @@ struct AlternateSubstFormat1_2
 {
   protected:
   HBUINT16      format;                 /* Format identifier--format = 1 */
-  typename Types::template OffsetTo<Coverage>
+  typename Types::template LOffsetTo<Coverage>
                 coverage;               /* Offset to Coverage table--from
                                          * beginning of Substitution table */
-  Array16Of<typename Types::template OffsetTo<AlternateSet<Types>>>
+  typename Types::template ArrayOf<typename Types::template OffsetTo<AlternateSet<Types>>>
                 alternateSet;           /* Array of AlternateSet tables
                                          * ordered by Coverage Index */
   public:
-  DEFINE_SIZE_ARRAY (2 + 2 * Types::size, alternateSet);
+  DEFINE_SIZE_ARRAY (2 + Types::LOffset::static_size + Types::HBUINT::static_size, alternateSet);
 
   bool sanitize (hb_sanitize_context_t *c) const
   {
@@ -34,10 +34,57 @@ struct AlternateSubstFormat1_2
   bool may_have_non_1to1 () const
   { return false; }
 
+  void depend (hb_depend_context_t *c) const
+  {
+    auto &cov = this+coverage;
+    auto &glyph_set = c->parent_active_glyphs ();
+
+    // Filter by parent_active_glyphs like closure does
+    if (alternateSet.len > glyph_set.get_population () * 4)
+    {
+      for (auto g : glyph_set)
+      {
+	unsigned i = cov.get_coverage (g);
+	if (i == NOT_COVERED || i >= alternateSet.len)
+	  continue;
+	(this+alternateSet.arrayZ[i]).depend (c, g);
+      }
+
+      return;
+    }
+
+    + hb_zip (cov, alternateSet)
+    | hb_filter (glyph_set, hb_first)
+    | hb_apply ([&] (const hb_pair_t<hb_codepoint_t, const typename Types::template OffsetTo<AlternateSet<Types>>&> &_)
+                {
+                  const AlternateSet<Types>& as = this+_.second;
+                  as.depend (c, _.first);
+                })
+    ;
+  }
+
   void closure (hb_closure_context_t *c) const
   {
-    + hb_zip (this+coverage, alternateSet)
-    | hb_filter (c->parent_active_glyphs (), hb_first)
+    auto &cov = this+coverage;
+    auto &glyph_set = c->parent_active_glyphs ();
+
+    if (alternateSet.len > glyph_set.get_population () * 4)
+    {
+      if (unlikely (!c->spend_budget (HB_BUDGET_1, glyph_set.get_population ()))) return;
+      for (auto g : glyph_set)
+      {
+	unsigned i = cov.get_coverage (g);
+	if (i == NOT_COVERED || i >= alternateSet.len)
+	  continue;
+	(this+alternateSet.arrayZ[i]).closure (c);
+      }
+
+      return;
+    }
+
+    if (unlikely (!c->spend_budget (HB_BUDGET_1, alternateSet.len))) return;
+    + hb_zip (cov, alternateSet)
+    | hb_filter (glyph_set, hb_first)
     | hb_map (hb_second)
     | hb_map (hb_add (this))
     | hb_apply ([c] (const AlternateSet<Types> &_) { _.closure (c); })
@@ -92,10 +139,11 @@ struct AlternateSubstFormat1_2
     return_trace ((this+alternateSet[index]).apply (c));
   }
 
+  template <typename GlyphID>
   bool serialize (hb_serialize_context_t *c,
-                  hb_sorted_array_t<const HBGlyphID16> glyphs,
+                  hb_sorted_array_t<GlyphID> glyphs,
                   hb_array_t<const unsigned int> alternate_len_list,
-                  hb_array_t<const HBGlyphID16> alternate_glyphs_list)
+                  hb_array_t<GlyphID> alternate_glyphs_list)
   {
     TRACE_SERIALIZE (this);
     if (unlikely (!c->extend_min (this))) return_trace (false);

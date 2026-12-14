@@ -34,8 +34,43 @@ struct Ligature
 
   void closure (hb_closure_context_t *c) const
   {
+    if (unlikely (!c->spend_budget (HB_BUDGET_1, component.lenP1))) return;
     if (!intersects (c->glyphs)) return;
     c->output->add (ligGlyph);
+  }
+
+  void depend (hb_depend_context_t *c, hb_codepoint_t first) const
+  {
+    // Build the complete ligature set upfront before adding any edges
+    hb_set_t complete_ligset;
+    complete_ligset.add (first);
+    + hb_iter (component) | hb_sink (complete_ligset);
+    if (unlikely (complete_ligset.in_error ()))
+    {
+      c->depend_data->fail ();
+      return;
+    }
+
+    bool ligset_created;
+    hb_codepoint_t ligset_idx = c->depend_data->find_or_create_set (complete_ligset,
+                                                                    &ligset_created);
+    if (unlikely (ligset_idx == HB_CODEPOINT_INVALID))
+      return;
+
+    // Track whether any edge using this ligset_idx was actually added
+    bool any_added = false;
+
+    // Now add one edge for each glyph in the complete, immutable set
+    + hb_iter (complete_ligset)
+    | hb_apply ([&] (hb_codepoint_t gid) {
+        if (c->depend_data->add_gsub_lookup (gid, c->lookup_index, ligGlyph, ligset_idx))
+          any_added = true;
+      })
+    ;
+
+    // If no edges were added, a newly allocated set is unused - free it for reuse
+    if (!any_added && ligset_created)
+      c->depend_data->discard_set (ligset_idx);
   }
 
   void collect_glyphs (hb_collect_glyphs_context_t *c) const
@@ -71,6 +106,9 @@ struct Ligature
   bool apply (hb_ot_apply_context_t *c) const
   {
     TRACE_APPLY (this);
+
+    if (unlikely (!c->buffer->successful)) return_trace (false);
+
     unsigned int count = component.lenP1;
 
     if (unlikely (!count)) return_trace (false);

@@ -130,9 +130,13 @@ struct hb_buffer_t
    */
 
 #ifndef HB_NO_BUFFER_MESSAGE
+  typedef void (*changed_func_t) (hb_buffer_t *buffer, void *user_data);
+
   hb_buffer_message_func_t message_func;
   void *message_data;
   hb_destroy_func_t message_destroy;
+  changed_func_t changed_func;
+  void *changed_data;
   unsigned message_depth; /* How deeply are we inside a message callback? */
 #else
   static constexpr unsigned message_depth = 0u;
@@ -381,11 +385,6 @@ struct hb_buffer_t
   }
   /* Advance idx without copying to output. */
   void skip_glyph () { idx++; }
-  void reset_masks (hb_mask_t mask)
-  {
-    for (unsigned int j = 0; j < len; j++)
-      info[j].mask = mask;
-  }
   void add_masks (hb_mask_t mask)
   {
     for (unsigned int j = 0; j < len; j++)
@@ -398,10 +397,45 @@ struct hb_buffer_t
   {
     if (end - start < 2)
       return;
+    if (!HB_BUFFER_CLUSTER_LEVEL_IS_MONOTONE (cluster_level))
+    {
+      unsafe_to_break (start, end);
+      return;
+    }
+    merge_clusters_impl (start, end);
+  }
+  void merge_grapheme_clusters (unsigned int start, unsigned int end)
+  {
+    if (end - start < 2)
+      return;
+    if (!HB_BUFFER_CLUSTER_LEVEL_IS_GRAPHEMES (cluster_level))
+    {
+      unsafe_to_break (start, end);
+      return;
+    }
     merge_clusters_impl (start, end);
   }
   HB_INTERNAL void merge_clusters_impl (unsigned int start, unsigned int end);
-  HB_INTERNAL void merge_out_clusters (unsigned int start, unsigned int end);
+  void merge_out_clusters (unsigned int start, unsigned int end)
+  {
+    if (end - start < 2)
+      return;
+    if (!HB_BUFFER_CLUSTER_LEVEL_IS_MONOTONE (cluster_level))
+      return;
+    merge_out_clusters_impl (start, end);
+  }
+  void merge_out_grapheme_clusters (unsigned int start, unsigned int end)
+  {
+    if (end - start < 2)
+      return;
+    if (!HB_BUFFER_CLUSTER_LEVEL_IS_GRAPHEMES (cluster_level))
+    {
+      unsafe_to_break_in_outbuffer (start, end);
+      return;
+    }
+    merge_out_clusters_impl (start, end);
+  }
+  HB_INTERNAL void merge_out_clusters_impl (unsigned int start, unsigned int end);
   /* Merge clusters for deleting current glyph, and skip it. */
   HB_INTERNAL void delete_glyph ();
   HB_INTERNAL void delete_glyphs_inplace (bool (*filter) (const hb_glyph_info_t *info));
@@ -506,6 +540,16 @@ struct hb_buffer_t
 		      start, end,
 		      true, true);
   }
+  /* Both endpoints are output-buffer indices. */
+  void unsafe_to_break_in_outbuffer (unsigned int start, unsigned int end)
+  {
+    assert (start <= end && end <= out_len);
+    if (end - start < 2)
+      return;
+    unsigned cluster = _infos_find_min_cluster (out_info, start, end);
+    _infos_set_glyph_flags (out_info, start, end, cluster,
+                           HB_GLYPH_FLAG_UNSAFE_TO_BREAK | HB_GLYPH_FLAG_UNSAFE_TO_CONCAT);
+  }
 #ifndef HB_OPTIMIZE_SIZE
   HB_ALWAYS_INLINE
 #endif
@@ -605,6 +649,7 @@ struct hb_buffer_t
 #endif
   }
   HB_INTERNAL bool message_impl (hb_font_t *font, const char *fmt, va_list ap) HB_PRINTF_FUNC(3, 0);
+  HB_INTERNAL void changed ();
 
   static void
   set_cluster (hb_glyph_info_t &inf, unsigned int cluster, unsigned int mask = 0)
@@ -629,7 +674,7 @@ struct hb_buffer_t
     unsigned cluster_first = infos[start].cluster;
     unsigned cluster_last = infos[end - 1].cluster;
 
-    if (cluster_level == HB_BUFFER_CLUSTER_LEVEL_CHARACTERS ||
+    if (!HB_BUFFER_CLUSTER_LEVEL_IS_MONOTONE (cluster_level) ||
 	(cluster != cluster_first && cluster != cluster_last))
     {
       for (unsigned int i = start; i < end; i++)
@@ -659,7 +704,7 @@ struct hb_buffer_t
     if (unlikely (start == end))
       return cluster;
 
-    if (cluster_level == HB_BUFFER_CLUSTER_LEVEL_CHARACTERS)
+    if (!HB_BUFFER_CLUSTER_LEVEL_IS_MONOTONE (cluster_level))
     {
       for (unsigned int i = start; i < end; i++)
 	cluster = hb_min (cluster, infos[i].cluster);

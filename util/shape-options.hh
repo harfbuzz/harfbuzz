@@ -93,7 +93,7 @@ struct shape_options_t
 				    font,
 				    HB_BUFFER_SERIALIZE_FORMAT_TEXT);
 
-      if (!strchr (glyphs_text, '+'))
+      if (!strchr (glyphs_text, '+') && !strchr (glyphs_text, '@'))
       {
         scale_advances = false;
         unsigned count;
@@ -258,7 +258,6 @@ struct shape_options_t
   hb_bool_t verify = false;
   hb_bool_t unsafe_to_concat = false;
   hb_bool_t safe_to_insert_tatweel = false;
-  unsigned int num_iterations = 1;
 };
 
 
@@ -370,11 +369,13 @@ shape_options_t::add_options (option_parser_t *parser)
       g_string_printf (s, "Set shapers to use (default: none)\n    No supported shapers found");
     else
     {
+      char *default_str = g_strjoinv (",", (char **) supported_shapers);
       char *supported_str = g_strjoinv ("/", (char **) supported_shapers);
       g_string_printf (s, "Set shapers to use (default: %s)\n    Supported shapers are: %s",
-		       supported_shapers[0],
+		       default_str,
 		       supported_str);
       g_free (supported_str);
+      g_free (default_str);
     }
     shapers_text = g_string_free (s, FALSE);
     parser->free_later (shapers_text);
@@ -410,8 +411,6 @@ shape_options_t::add_options (option_parser_t *parser)
     {"safe-to-insert-tatweel",0, 0, G_OPTION_ARG_NONE,	&this->safe_to_insert_tatweel,	"Produce safe-to-insert-tatweel glyph flag",	nullptr},
     {"glyphs",		0, 0, G_OPTION_ARG_NONE,	&this->glyphs,			"Interpret input as glyph string",	nullptr},
     {"verify",		0, 0, G_OPTION_ARG_NONE,	&this->verify,			"Perform sanity checks on shaping results",	nullptr},
-    {"num-iterations",	'n',G_OPTION_FLAG_IN_MAIN,
-			      G_OPTION_ARG_INT,		&this->num_iterations,		"Run shaper N times (default: 1)",	"N"},
     {nullptr}
   };
   parser->add_group (entries,

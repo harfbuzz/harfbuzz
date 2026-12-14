@@ -23,15 +23,15 @@ struct test_input_t
 {
 
   {"perf/fonts/NotoNastaliqUrdu-Regular.ttf",
-   "perf/texts/fa-thelittleprince.txt",
+   "perf/texts/fa-paragraph.txt",
    false},
 
   {"perf/fonts/Roboto-Regular.ttf",
-   "perf/texts/en-words.txt",
+   "perf/texts/en-paragraph.txt",
    false},
 
   {SUBSET_FONT_BASE_PATH "SourceSerifVariable-Roman.ttf",
-   "perf/texts/en-thelittleprince.txt",
+   "perf/texts/en-paragraph.txt",
    true},
 };
 
@@ -72,16 +72,17 @@ static void shape (const test_input_t &input,
     unsigned text_length = orig_text_length;
     const char *text = orig_text;
 
-    const char *end;
-    while ((end = (const char *) memchr (text, '\n', text_length)))
+    while (text_length)
     {
+      const char *end = (const char *) memchr (text, '\n', text_length);
+      unsigned line_length = end ? end - text : text_length;
       hb_buffer_clear_contents (buf);
-      hb_buffer_add_utf8 (buf, text, text_length, 0, end - text);
+      hb_buffer_add_utf8 (buf, text, text_length, 0, line_length);
       hb_buffer_guess_segment_properties (buf);
       hb_buffer_set_language (buf, language);
       hb_shape (font, buf, nullptr, 0);
 
-      unsigned skip = end - text + 1;
+      unsigned skip = line_length + (end ? 1 : 0);
       text_length -= skip;
       text += skip;
     }
@@ -128,6 +129,11 @@ static void test_backend (const char *backend,
   bool ret = hb_font_set_funcs_using (font, backend);
   if (!ret)
     abort ();
+
+  {
+    std::unique_lock<std::mutex> lk (cv_m);
+    ready = false;
+  }
 
   std::vector<std::thread> threads;
   for (unsigned i = 0; i < num_threads; i++)

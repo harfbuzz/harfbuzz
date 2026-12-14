@@ -37,13 +37,13 @@ struct Glyph
   composite_iter_t get_composite_iterator () const
   {
     if (type != COMPOSITE) return composite_iter_t ();
-    return CompositeGlyph (*header, bytes).iter ();
+    return CompositeGlyph (*header, bytes, extended).iter ();
   }
 
   const hb_bytes_t trim_padding () const
   {
     switch (type) {
-    case COMPOSITE: return CompositeGlyph (*header, bytes).trim_padding ();
+    case COMPOSITE: return CompositeGlyph (*header, bytes, extended).trim_padding ();
     case SIMPLE:    return SimpleGlyph (*header, bytes).trim_padding ();
     case EMPTY:     return bytes;
     default:        return bytes;
@@ -53,16 +53,19 @@ struct Glyph
   void drop_hints ()
   {
     switch (type) {
-    case COMPOSITE: CompositeGlyph (*header, bytes).drop_hints (); return;
+    case COMPOSITE: CompositeGlyph (*header, bytes, extended).drop_hints (); return;
     case SIMPLE:    SimpleGlyph (*header, bytes).drop_hints (); return;
-    case EMPTY:     return;
+    case EMPTY:
+      if (bytes.length >= GlyphHeader::static_size)
+        SimpleGlyph (*header, bytes).drop_hints ();
+      return;
     }
   }
 
   void set_overlaps_flag ()
   {
     switch (type) {
-    case COMPOSITE: CompositeGlyph (*header, bytes).set_overlaps_flag (); return;
+    case COMPOSITE: CompositeGlyph (*header, bytes, extended).set_overlaps_flag (); return;
     case SIMPLE:    SimpleGlyph (*header, bytes).set_overlaps_flag (); return;
     case EMPTY:     return;
     }
@@ -71,9 +74,15 @@ struct Glyph
   void drop_hints_bytes (hb_bytes_t &dest_start, hb_bytes_t &dest_end) const
   {
     switch (type) {
-    case COMPOSITE: CompositeGlyph (*header, bytes).drop_hints_bytes (dest_start); return;
+    case COMPOSITE: CompositeGlyph (*header, bytes, extended).drop_hints_bytes (dest_start); return;
     case SIMPLE:    SimpleGlyph (*header, bytes).drop_hints_bytes (dest_start, dest_end); return;
-    case EMPTY:     return;
+    case EMPTY:
+      dest_start = bytes;
+      dest_end = hb_bytes_t ();
+      if (bytes.length >= GlyphHeader::static_size &&
+          SimpleGlyph (*header, bytes).has_instructions_length ())
+        SimpleGlyph (*header, bytes).drop_hints_bytes (dest_start, dest_end);
+      return;
     }
   }
 
@@ -85,13 +94,13 @@ struct Glyph
   {
     switch (type) {
     case SIMPLE:
-      if (unlikely (!SimpleGlyph (*header, bytes).get_contour_points (points)))
+      if (unlikely (!SimpleGlyph (*header, bytes).get_contour_points (points, extended)))
         return false;
       break;
     case COMPOSITE:
     {
       for (auto &item : get_composite_iterator ())
-        if (unlikely (!item.get_points (points))) return false;
+        if (unlikely (!item.get_points (points, extended))) return false;
       break;
     }
     case EMPTY:
@@ -169,7 +178,7 @@ struct Glyph
                              hb_bytes_t &dest_bytes /* OUT */) const
   {
     GlyphHeader *glyph_header = nullptr;
-    if (!plan->pinned_at_default && type != EMPTY && all_points.length >= 4)
+    if (type != EMPTY && all_points.length >= 4)
     {
       glyph_header = (GlyphHeader *) hb_calloc (1, GlyphHeader::static_size);
       if (unlikely (!glyph_header)) return false;
@@ -212,9 +221,7 @@ struct Glyph
       plan->head_maxp_info.yMax = hb_max (plan->head_maxp_info.yMax, rounded_yMax);
     }
 
-    /* when pinned at default, no need to compile glyph header
-     * and for empty glyphs: all_points only include phantom points.
-     * just update metrics and then return */
+    /* Empty glyphs only include phantom points; update metrics and return. */
     if (!glyph_header)
       return true;
 
@@ -233,7 +240,8 @@ struct Glyph
                                   hb_font_t *font,
                                   const glyf_accelerator_t &glyf,
                                   hb_bytes_t &dest_start,  /* IN/OUT */
-                                  hb_bytes_t &dest_end /* OUT */)
+                                  hb_bytes_t &dest_end, /* OUT */
+                                  int64_t *budget /* IN/OUT */)
   {
     contour_point_vector_t all_points, points_with_deltas;
     unsigned composite_contours = 0;
@@ -250,7 +258,8 @@ struct Glyph
     }
 
     hb_glyf_scratch_t scratch;
-    if (!get_points (font, glyf, all_points, scratch, &points_with_deltas, head_maxp_info_p, composite_contours_p, false, false))
+    if (!get_points (font, glyf, all_points, scratch, &points_with_deltas, head_maxp_info_p, composite_contours_p, false, false,
+		     false, hb_array_t<const int> (), nullptr, 0, nullptr, budget))
       return false;
 
     // .notdef, set type to empty so we only update metrics and don't compile bytes for
@@ -263,30 +272,43 @@ struct Glyph
       dest_end = hb_bytes_t ();
     }
 
-    //dont compile bytes when pinned at default, just recalculate bounds
-    if (!plan->pinned_at_default)
+    // Recompile even at default: a previous partial instance may have
+    // rounded component offsets and child points independently.
+    switch (type)
     {
-      switch (type)
+    case COMPOSITE:
+      if (!CompositeGlyph (*header, bytes, extended).compile_bytes_with_deltas (dest_start,
+										  points_with_deltas,
+										  dest_end))
+        return false;
+      break;
+    case SIMPLE:
+      if (!SimpleGlyph (*header, bytes).compile_bytes_with_deltas (all_points,
+								     plan->flags & HB_SUBSET_FLAGS_NO_HINTING,
+								     dest_end))
+        return false;
+      break;
+    case EMPTY:
+      dest_start = hb_bytes_t ();
+      dest_end = hb_bytes_t ();
+      /* Zero-contour glyphs may carry instructions for phantom points.
+       * Copy them into owned memory like the other compiled glyphs. */
+      if (!(plan->flags & HB_SUBSET_FLAGS_NO_HINTING) &&
+          bytes.length >= GlyphHeader::static_size &&
+          header->numberOfContours == 0)
       {
-      case COMPOSITE:
-        if (!CompositeGlyph (*header, bytes).compile_bytes_with_deltas (dest_start,
-                                                                        points_with_deltas,
-                                                                        dest_end))
-          return false;
-        break;
-      case SIMPLE:
-        if (!SimpleGlyph (*header, bytes).compile_bytes_with_deltas (all_points,
-                                                                     plan->flags & HB_SUBSET_FLAGS_NO_HINTING,
-                                                                     dest_end))
-          return false;
-        break;
-      case EMPTY:
-        /* set empty bytes for empty glyph
-         * do not use source glyph's pointers */
-        dest_start = hb_bytes_t ();
-        dest_end = hb_bytes_t ();
-        break;
+        SimpleGlyph simple (*header, bytes);
+        unsigned length = simple.instructions_length ();
+        if (length)
+        {
+          length = simple.length (length);
+          char *p = (char *) hb_malloc (length);
+          if (unlikely (!p)) return false;
+          hb_memcpy (p, bytes.arrayZ, length);
+          dest_start = hb_bytes_t (p, length);
+        }
       }
+      break;
     }
 
     if (!compile_header_bytes (plan, all_points, dest_start))
@@ -314,13 +336,18 @@ struct Glyph
 		   hb_array_t<const int> coords = hb_array_t<const int> (),
 		   hb_scalar_cache_t *gvar_cache = nullptr,
 		   unsigned int depth = 0,
-		   unsigned *edge_count = nullptr) const
+		   unsigned *edge_count = nullptr,
+		   int64_t *budget = nullptr) const
   {
     if (unlikely (depth > HB_MAX_NESTING_LEVEL)) return false;
     unsigned stack_edge_count = 0;
     if (!edge_count) edge_count = &stack_edge_count;
     if (unlikely (*edge_count > HB_MAX_GRAPH_EDGE_COUNT)) return false;
     (*edge_count)++;
+
+    int64_t stack_budget = HB_BUDGET_GLYPH;
+    if (!budget) budget = &stack_budget;
+    if (unlikely (!hb_budget_spend (*budget, HB_BUDGET_16))) return false;
 
     if (head_maxp_info)
     {
@@ -339,13 +366,22 @@ struct Glyph
         head_maxp_info->maxContours = hb_max (head_maxp_info->maxContours, (unsigned) header->numberOfContours);
       if (depth > 0 && composite_contours)
         *composite_contours += (unsigned) header->numberOfContours;
-      if (unlikely (!SimpleGlyph (*header, bytes).get_contour_points (all_points, phantom_only)))
+      if (unlikely (!SimpleGlyph (*header, bytes).get_contour_points (all_points, extended, phantom_only, budget)))
 	return false;
       break;
     case COMPOSITE:
     {
       for (auto &item : get_composite_iterator ())
-        if (unlikely (!item.get_points (points))) return false;
+      {
+        /* Preparing a component is a traversal step, even if cycle
+         * detection later skips its child glyph. */
+        if (unlikely (!hb_budget_spend (*budget, HB_BUDGET_16) ||
+                      !item.get_points (points, extended)))
+        {
+          points.resize (old_length);
+          return false;
+        }
+      }
       break;
     }
     case EMPTY:
@@ -382,22 +418,17 @@ struct Glyph
 #ifndef HB_NO_VAR
     if (hb_any (coords))
     {
-#ifndef HB_NO_BEYOND_64K
-      if (glyf_accelerator.GVAR->has_data ())
-	glyf_accelerator.GVAR->apply_deltas_to_points (gid,
-						       coords,
-						       points.as_array ().sub_array (old_length),
-						       scratch,
-						       gvar_cache,
-						       phantom_only && type == SIMPLE);
-      else
-#endif
-	glyf_accelerator.gvar->apply_deltas_to_points (gid,
-						       coords,
-						       points.as_array ().sub_array (old_length),
-						       scratch,
-						       gvar_cache,
-						       phantom_only && type == SIMPLE);
+      if (!glyf_accelerator.gvar->apply_deltas_to_points (gid,
+							  coords,
+							  points.as_array ().sub_array (old_length),
+							  scratch,
+							  gvar_cache,
+							  phantom_only && type == SIMPLE,
+							  budget))
+      {
+        points.resize (old_length);
+        return false;
+      }
     }
 #endif
 
@@ -418,12 +449,24 @@ struct Glyph
       break;
     case COMPOSITE:
     {
+      unsigned int start_point = all_points.length;
       hb_decycler_node_t decycler_node (scratch.decycler);
+
+      /* Each USE_MY_METRICS component overwrites the phantoms copied from
+       * the previous one, so when only phantoms are wanted the last such
+       * component is the only one worth descending into.  Ask the decycler
+       * here too, so we pick the same component the loop below would. */
+      const CompositeGlyphRecord *metrics_item = nullptr;
+      if (phantom_only && use_my_metrics)
+	for (auto &item : get_composite_iterator ())
+	  if (item.is_use_my_metrics () &&
+	      decycler_node.visit (item.get_gid (extended)))
+	    metrics_item = &item;
 
       unsigned int comp_index = 0;
       for (auto &item : get_composite_iterator ())
       {
-	hb_codepoint_t item_gid = item.get_gid ();
+	hb_codepoint_t item_gid = item.get_gid (extended);
 
         if (unlikely (!decycler_node.visit (item_gid)))
 	{
@@ -431,10 +474,20 @@ struct Glyph
 	  continue;
 	}
 
+	bool copy_metrics = use_my_metrics && item.is_use_my_metrics () &&
+			    (!phantom_only || &item == metrics_item);
+
+	/* Nothing to take from this component; in particular don't
+	 * strip phantoms below that nobody pushed. */
+	if (phantom_only && !copy_metrics)
+	{
+	  comp_index++;
+	  continue;
+	}
+
 	unsigned old_count = all_points.length;
 
-	if (unlikely ((!phantom_only || (use_my_metrics && item.is_use_my_metrics ())) &&
-		      !glyf_accelerator.glyph_for_gid (item_gid)
+	if (unlikely (!glyf_accelerator.glyph_for_gid (item_gid)
 				       .get_points (font,
 						    glyf_accelerator,
 						    all_points,
@@ -448,7 +501,8 @@ struct Glyph
 						    coords,
 						    gvar_cache,
 						    depth + 1,
-						    edge_count)))
+						    edge_count,
+						    budget)))
 	{
 	  points.resize (old_length);
 	  return false;
@@ -460,15 +514,24 @@ struct Glyph
 	auto comp_points = all_points.as_array ().sub_array (old_count);
 
 	/* Copy phantom points from component if USE_MY_METRICS flag set */
-	if (use_my_metrics && item.is_use_my_metrics ())
+	if (copy_metrics)
 	  for (unsigned int i = 0; i < PHANTOM_COUNT; i++)
 	    phantoms[i] = comp_points[comp_points.length - PHANTOM_COUNT + i];
 
-	if (comp_points) // Empty in case of phantom_only
+	/* Each composite level transforms the whole subtree below it;
+	 * charge that work here so deep nesting is bounded by the budget
+	 * rather than by the per-draw point cap alone. */
+	if (unlikely (!hb_budget_spend (*budget, HB_BUDGET_1, comp_points.length)))
+	{
+	  points.resize (old_length);
+	  return false;
+	}
+
+	if (!phantom_only)
 	{
 	  float matrix[4];
 	  contour_point_t default_trans;
-	  item.get_transformation (matrix, default_trans);
+	  item.get_transformation (matrix, default_trans, extended);
 
 	  /* Apply component transformation & translation (with deltas applied) */
 	  item.transform_points (comp_points, matrix, points[old_length + comp_index]);
@@ -477,18 +540,21 @@ struct Glyph
 	if (item.is_anchored () && !phantom_only)
 	{
 	  unsigned int p1, p2;
-	  item.get_anchor_points (p1, p2);
-	  if (likely (p1 < all_points.length && p2 < comp_points.length))
+	  item.get_anchor_points (p1, p2, extended);
+	  if (likely (p1 < all_points.length - start_point && p2 < comp_points.length))
 	  {
 	    contour_point_t delta;
-	    delta.init (all_points[p1].x - comp_points[p2].x,
-			all_points[p1].y - comp_points[p2].y);
+	    delta.init (all_points[start_point + p1].x - comp_points[p2].x,
+			all_points[start_point + p1].y - comp_points[p2].y);
 
 	    item.translate (delta, comp_points);
 	  }
 	}
 
-	all_points.resize (all_points.length - PHANTOM_COUNT);
+	/* In phantom_only mode the component's contour points are reserved
+	 * but never loaded, and its phantoms are copied above. Drop them all,
+	 * so they are not carried to, and processed at, every level up. */
+	all_points.resize (phantom_only ? old_count : all_points.length - PHANTOM_COUNT);
 
 	if (all_points.length > HB_GLYF_MAX_POINTS)
 	{
@@ -523,8 +589,14 @@ struct Glyph
        * Shift points horizontally by the updated left side bearing
        */
       if (shift)
-        for (auto &point : all_points)
+      {
+	/* Guard the subtraction: a failed phantom extend() under OOM can
+	 * leave all_points shorter than PHANTOM_COUNT. */
+	unsigned start = phantom_only && all_points.length >= PHANTOM_COUNT
+			 ? all_points.length - PHANTOM_COUNT : 0;
+	for (auto &point : all_points.as_array ().sub_array (start))
 	  point.x -= shift;
+      }
     }
 
     return !all_points.in_error ();
@@ -544,17 +616,21 @@ struct Glyph
   hb_bytes_t get_bytes () const { return bytes; }
   glyph_type_t get_type () const { return type; }
   const GlyphHeader *get_header () const { return header; }
+  bool is_extended () const { return extended; }
 
   Glyph () : bytes (),
              header (bytes.as<GlyphHeader> ()),
              gid (-1),
-             type(EMPTY)
+             type(EMPTY),
+	     extended (false)
   {}
 
   Glyph (hb_bytes_t bytes_,
-	 hb_codepoint_t gid_ = (unsigned) -1) : bytes (bytes_),
-                                                header (bytes.as<GlyphHeader> ()),
-                                                gid (gid_)
+	 hb_codepoint_t gid_,
+	 bool extended_) : bytes (bytes_),
+			   header (bytes.as<GlyphHeader> ()),
+			   gid (gid_),
+			   extended (extended_)
   {
     int num_contours = header->numberOfContours;
     if (unlikely (num_contours == 0)) type = EMPTY;
@@ -568,6 +644,7 @@ struct Glyph
   const GlyphHeader *header;
   hb_codepoint_t gid;
   glyph_type_t type;
+  bool extended;
 };
 
 

@@ -29,7 +29,7 @@
 #ifndef OT_LAYOUT_COMMON_COVERAGE_HH
 #define OT_LAYOUT_COMMON_COVERAGE_HH
 
-#include "../types.hh"
+#include "../../../hb-ot-dual.hh"
 #include "CoverageFormat1.hh"
 #include "CoverageFormat2.hh"
 
@@ -67,11 +67,11 @@ struct Coverage
     hb_barrier ();
     switch (u.format.v)
     {
-    case 1: return_trace (u.format1.sanitize (c));
-    case 2: return_trace (u.format2.sanitize (c));
+    case 1: hb_barrier (); return_trace (u.format1.sanitize (c));
+    case 2: hb_barrier (); return_trace (u.format2.sanitize (c));
 #ifndef HB_NO_BEYOND_64K
-    case 3: return_trace (u.format3.sanitize (c));
-    case 4: return_trace (u.format4.sanitize (c));
+    case 3: hb_barrier (); return_trace (u.format3.sanitize (c));
+    case 4: hb_barrier (); return_trace (u.format4.sanitize (c));
 #endif
     default:return_trace (true);
     }
@@ -87,11 +87,11 @@ struct Coverage
   unsigned int get_coverage (hb_codepoint_t glyph_id) const
   {
     switch (u.format.v) {
-    case 1: return u.format1.get_coverage (glyph_id);
-    case 2: return u.format2.get_coverage (glyph_id);
+    case 1: hb_barrier (); return u.format1.get_coverage (glyph_id);
+    case 2: hb_barrier (); return u.format2.get_coverage (glyph_id);
 #ifndef HB_NO_BEYOND_64K
-    case 3: return u.format3.get_coverage (glyph_id);
-    case 4: return u.format4.get_coverage (glyph_id);
+    case 3: hb_barrier (); return u.format3.get_coverage (glyph_id);
+    case 4: hb_barrier (); return u.format4.get_coverage (glyph_id);
 #endif
     default:return NOT_COVERED;
     }
@@ -104,9 +104,9 @@ struct Coverage
     coverage = get_coverage (glyph_id);
     if (cache) {
       if (coverage == NOT_COVERED)
-	cache->set_unchecked (glyph_id, cache->MAX_VALUE);
+	cache->set (glyph_id, cache->MAX_VALUE);
       else if (likely (coverage < cache->MAX_VALUE))
-	cache->set_unchecked (glyph_id, coverage);
+	cache->set (glyph_id, coverage);
     }
     return coverage;
   }
@@ -119,9 +119,9 @@ struct Coverage
     coverage = get_coverage (glyph_id);
     if (cache) {
       if (coverage == NOT_COVERED)
-	cache->set_unchecked (glyph_id, cache->MAX_VALUE);
+	cache->set (glyph_id, cache->MAX_VALUE);
       else
-	cache->set_unchecked (glyph_id, 0);
+	cache->set (glyph_id, 0);
     }
     return coverage;
   }
@@ -129,13 +129,27 @@ struct Coverage
   unsigned get_population () const
   {
     switch (u.format.v) {
-    case 1: return u.format1.get_population ();
-    case 2: return u.format2.get_population ();
+    case 1: hb_barrier (); return u.format1.get_population ();
+    case 2: hb_barrier (); return u.format2.get_population ();
 #ifndef HB_NO_BEYOND_64K
-    case 3: return u.format3.get_population ();
-    case 4: return u.format4.get_population ();
+    case 3: hb_barrier (); return u.format3.get_population ();
+    case 4: hb_barrier (); return u.format4.get_population ();
 #endif
-    default:return NOT_COVERED;
+    default:return 0;
+    }
+  }
+
+  /* Number of glyph or range records; what walking the table costs. */
+  unsigned get_record_count () const
+  {
+    switch (u.format.v) {
+    case 1: hb_barrier (); return u.format1.glyphArray.len;
+    case 2: hb_barrier (); return u.format2.rangeRecord.len;
+#ifndef HB_NO_BEYOND_64K
+    case 3: hb_barrier (); return u.format3.glyphArray.len;
+    case 4: hb_barrier (); return u.format4.rangeRecord.len;
+#endif
+    default:return 0;
     }
   }
 
@@ -146,12 +160,12 @@ struct Coverage
     TRACE_SERIALIZE (this);
     if (unlikely (!c->extend_min (this))) return_trace (false);
 
-    unsigned count = hb_len (glyphs);
+    unsigned count = hb_len (+ glyphs);
     unsigned num_ranges = 0;
     hb_codepoint_t last = (hb_codepoint_t) -2;
     hb_codepoint_t max = 0;
     bool unsorted = false;
-    for (auto g: glyphs)
+    for (auto g: + glyphs)
     {
       if (last != (hb_codepoint_t) -2 && g < last)
 	unsorted = true;
@@ -176,11 +190,11 @@ struct Coverage
 
     switch (u.format.v)
     {
-    case 1: return_trace (u.format1.serialize (c, glyphs));
-    case 2: return_trace (u.format2.serialize (c, glyphs));
+    case 1: hb_barrier (); return_trace (u.format1.serialize (c, glyphs));
+    case 2: hb_barrier (); return_trace (u.format2.serialize (c, glyphs));
 #ifndef HB_NO_BEYOND_64K
-    case 3: return_trace (u.format3.serialize (c, glyphs));
-    case 4: return_trace (u.format4.serialize (c, glyphs));
+    case 3: hb_barrier (); return_trace (u.format3.serialize (c, glyphs));
+    case 4: hb_barrier (); return_trace (u.format4.serialize (c, glyphs));
 #endif
     default:return_trace (false);
     }
@@ -189,10 +203,18 @@ struct Coverage
   bool subset (hb_subset_context_t *c) const
   {
     TRACE_SUBSET (this);
+    const hb_subset_plan_t *plan = c->plan;
+
+    /* Ranges are walked glyph by glyph, once per offset that points at us. */
+    if (unlikely (!c->check_ops (hb_min (get_population (), plan->source->get_num_glyphs ()))))
+      return_trace (false);
+
     auto it =
     + iter ()
-    | hb_take (c->plan->source->get_num_glyphs ())
-    | hb_map_retains_sorting (c->plan->glyph_map_gsub)
+    | hb_take (plan->source->get_num_glyphs ())
+    | hb_map_retains_sorting ([plan] (hb_codepoint_t g) {
+	return plan->map_gsub_glyph (g);
+      })
     | hb_filter ([] (hb_codepoint_t glyph) { return glyph != HB_MAP_VALUE_INVALID; })
     ;
 
@@ -207,11 +229,11 @@ struct Coverage
   {
     switch (u.format.v)
     {
-    case 1: return u.format1.intersects (glyphs);
-    case 2: return u.format2.intersects (glyphs);
+    case 1: hb_barrier (); return u.format1.intersects (glyphs);
+    case 2: hb_barrier (); return u.format2.intersects (glyphs);
 #ifndef HB_NO_BEYOND_64K
-    case 3: return u.format3.intersects (glyphs);
-    case 4: return u.format4.intersects (glyphs);
+    case 3: hb_barrier (); return u.format3.intersects (glyphs);
+    case 4: hb_barrier (); return u.format4.intersects (glyphs);
 #endif
     default:return false;
     }
@@ -220,11 +242,11 @@ struct Coverage
   {
     switch (u.format.v)
     {
-    case 1: return u.format1.intersects_coverage (glyphs, index);
-    case 2: return u.format2.intersects_coverage (glyphs, index);
+    case 1: hb_barrier (); return u.format1.intersects_coverage (glyphs, index);
+    case 2: hb_barrier (); return u.format2.intersects_coverage (glyphs, index);
 #ifndef HB_NO_BEYOND_64K
-    case 3: return u.format3.intersects_coverage (glyphs, index);
-    case 4: return u.format4.intersects_coverage (glyphs, index);
+    case 3: hb_barrier (); return u.format3.intersects_coverage (glyphs, index);
+    case 4: hb_barrier (); return u.format4.intersects_coverage (glyphs, index);
 #endif
     default:return false;
     }
@@ -250,11 +272,11 @@ struct Coverage
   {
     switch (u.format.v)
     {
-    case 1: return u.format1.collect_coverage (glyphs);
-    case 2: return u.format2.collect_coverage (glyphs);
+    case 1: hb_barrier (); return u.format1.collect_coverage (glyphs);
+    case 2: hb_barrier (); return u.format2.collect_coverage (glyphs);
 #ifndef HB_NO_BEYOND_64K
-    case 3: return u.format3.collect_coverage (glyphs);
-    case 4: return u.format4.collect_coverage (glyphs);
+    case 3: hb_barrier (); return u.format3.collect_coverage (glyphs);
+    case 4: hb_barrier (); return u.format4.collect_coverage (glyphs);
 #endif
     default:return false;
     }
@@ -266,30 +288,38 @@ struct Coverage
   {
     switch (u.format.v)
     {
-    case 1: return u.format1.intersect_set (glyphs, intersect_glyphs);
-    case 2: return u.format2.intersect_set (glyphs, intersect_glyphs);
+    case 1: hb_barrier (); return u.format1.intersect_set (glyphs, intersect_glyphs);
+    case 2: hb_barrier (); return u.format2.intersect_set (glyphs, intersect_glyphs);
 #ifndef HB_NO_BEYOND_64K
-    case 3: return u.format3.intersect_set (glyphs, intersect_glyphs);
-    case 4: return u.format4.intersect_set (glyphs, intersect_glyphs);
+    case 3: hb_barrier (); return u.format3.intersect_set (glyphs, intersect_glyphs);
+    case 4: hb_barrier (); return u.format4.intersect_set (glyphs, intersect_glyphs);
 #endif
     default:return ;
     }
   }
 
+  bool intersect_set (hb_subset_context_t *c, const hb_set_t &glyphs,
+		      hb_set_t &intersection) const
+  {
+    if (unlikely (!c->check_ops (get_record_count ()))) return false;
+    intersect_set (glyphs, intersection);
+    return c->check_ops (intersection.get_population ());
+  }
+
   struct iter_t : hb_iter_with_fallback_t<iter_t, hb_codepoint_t>
   {
     static constexpr bool is_sorted_iterator = true;
-    iter_t (const Coverage &c_ = Null (Coverage))
+    /* Zeroes the union through its first, and largest, member; not with a
+     * memset of the iterator, which gcc cannot see through.  See __end__(). */
+    iter_t (const Coverage &c_ = Null (Coverage)) : format (c_.u.format.v), u ()
     {
-      hb_memset (this, 0, sizeof (*this));
-      format = c_.u.format.v;
       switch (format)
       {
-      case 1: u.format1.init (c_.u.format1); return;
-      case 2: u.format2.init (c_.u.format2); return;
+      case 1: hb_barrier (); u.format1.init (c_.u.format1); return;
+      case 2: hb_barrier (); u.format2.init (c_.u.format2); return;
 #ifndef HB_NO_BEYOND_64K
-      case 3: u.format3.init (c_.u.format3); return;
-      case 4: u.format4.init (c_.u.format4); return;
+      case 3: hb_barrier (); u.format3.init (c_.u.format3); return;
+      case 4: hb_barrier (); u.format4.init (c_.u.format4); return;
 #endif
       default:                               return;
       }
@@ -298,11 +328,11 @@ struct Coverage
     {
       switch (format)
       {
-      case 1: return u.format1.__more__ ();
-      case 2: return u.format2.__more__ ();
+      case 1: hb_barrier (); return u.format1.__more__ ();
+      case 2: hb_barrier (); return u.format2.__more__ ();
 #ifndef HB_NO_BEYOND_64K
-      case 3: return u.format3.__more__ ();
-      case 4: return u.format4.__more__ ();
+      case 3: hb_barrier (); return u.format3.__more__ ();
+      case 4: hb_barrier (); return u.format4.__more__ ();
 #endif
       default:return false;
       }
@@ -311,11 +341,11 @@ struct Coverage
     {
       switch (format)
       {
-      case 1: u.format1.__next__ (); break;
-      case 2: u.format2.__next__ (); break;
+      case 1: hb_barrier (); u.format1.__next__ (); break;
+      case 2: hb_barrier (); u.format2.__next__ (); break;
 #ifndef HB_NO_BEYOND_64K
-      case 3: u.format3.__next__ (); break;
-      case 4: u.format4.__next__ (); break;
+      case 3: hb_barrier (); u.format3.__next__ (); break;
+      case 4: hb_barrier (); u.format4.__next__ (); break;
 #endif
       default:                   break;
       }
@@ -327,11 +357,11 @@ struct Coverage
     {
       switch (format)
       {
-      case 1: return u.format1.get_glyph ();
-      case 2: return u.format2.get_glyph ();
+      case 1: hb_barrier (); return u.format1.get_glyph ();
+      case 2: hb_barrier (); return u.format2.get_glyph ();
 #ifndef HB_NO_BEYOND_64K
-      case 3: return u.format3.get_glyph ();
-      case 4: return u.format4.get_glyph ();
+      case 3: hb_barrier (); return u.format3.get_glyph ();
+      case 4: hb_barrier (); return u.format4.get_glyph ();
 #endif
       default:return 0;
       }
@@ -341,26 +371,29 @@ struct Coverage
       if (unlikely (format != o.format)) return true;
       switch (format)
       {
-      case 1: return u.format1 != o.u.format1;
-      case 2: return u.format2 != o.u.format2;
+      case 1: hb_barrier (); return u.format1 != o.u.format1;
+      case 2: hb_barrier (); return u.format2 != o.u.format2;
 #ifndef HB_NO_BEYOND_64K
-      case 3: return u.format3 != o.u.format3;
-      case 4: return u.format4 != o.u.format4;
+      case 3: hb_barrier (); return u.format3 != o.u.format3;
+      case 4: hb_barrier (); return u.format4 != o.u.format4;
 #endif
       default:return false;
       }
     }
     iter_t __end__ () const
     {
-      iter_t it;
-      it.format = format;
+      /* Start from a copy, so that every member of the union has a value
+       * and not just the one in use: gcc reports the others as used
+       * uninitialized otherwise, once it splits the iterator into
+       * scalars. */
+      iter_t it = *this;
       switch (format)
       {
-      case 1: it.u.format1 = u.format1.__end__ (); break;
-      case 2: it.u.format2 = u.format2.__end__ (); break;
+      case 1: hb_barrier (); it.u.format1 = u.format1.__end__ (); break;
+      case 2: hb_barrier (); it.u.format2 = u.format2.__end__ (); break;
 #ifndef HB_NO_BEYOND_64K
-      case 3: it.u.format3 = u.format3.__end__ (); break;
-      case 4: it.u.format4 = u.format4.__end__ (); break;
+      case 3: hb_barrier (); it.u.format3 = u.format3.__end__ (); break;
+      case 4: hb_barrier (); it.u.format4 = u.format4.__end__ (); break;
 #endif
       default: break;
       }

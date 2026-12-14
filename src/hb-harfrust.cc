@@ -96,7 +96,9 @@ extern "C" void *
 _hb_harfrust_shape_plan_create_rs (const void *font_data,
 				   hb_script_t script,
 				   hb_language_t language,
-				   hb_direction_t direction);
+				   hb_direction_t direction,
+				   const hb_feature_t *features,
+				   unsigned int        num_features);
 
 extern "C" void
 _hb_harfrust_shape_plan_destroy_rs (void *data);
@@ -108,19 +110,18 @@ _hb_harfrust_shape_plan_destroy_rs (void *data);
 
 extern "C" hb_bool_t
 _hb_harfrust_shape_rs (const void         *font_data,
-		       const void         *face_data,
 		       const void         *rs_shape_plan,
 		       const void         *rs_buffer,
 		       hb_font_t          *font,
 		       hb_buffer_t        *buffer,
-		       const uint8_t      *pre_context,
+		       const hb_codepoint_t *pre_context,
 		       uint32_t            pre_context_len,
-		       const uint8_t      *post_context,
+		       const hb_codepoint_t *post_context,
 		       uint32_t            post_context_len,
 		       const hb_feature_t *features,
 		       unsigned int        num_features);
 
-static hb_user_data_key_t hb_object_key = {0};
+static hb_user_data_key_t hb_buffer_key = {0};
 
 hb_bool_t
 _hb_harfrust_shape (hb_shape_plan_t    *shape_plan,
@@ -130,18 +131,20 @@ _hb_harfrust_shape (hb_shape_plan_t    *shape_plan,
 		    unsigned int        num_features)
 {
   const hb_harfrust_font_data_t *font_data = font->data.harfrust;
-  const hb_harfrust_face_data_t *face_data = font->face->data.harfrust;
 
 retry_buffer:
-  void *hr_buffer = hb_buffer_get_user_data (buffer, &hb_object_key);
+  void *hr_buffer = hb_buffer_get_user_data (buffer, &hb_buffer_key);
   if (unlikely (!hr_buffer))
   {
     hr_buffer = _hb_harfrust_buffer_create_rs ();
     if (unlikely (!hr_buffer))
-      return false;
+    {
+      buffer->successful = false;
+      return true;
+    }
 
     if (!hb_buffer_set_user_data (buffer,
-				  &hb_object_key,
+				  &hb_buffer_key,
 				  hr_buffer,
 				  _hb_harfrust_buffer_destroy_rs,
 				  false))
@@ -153,56 +156,45 @@ retry_buffer:
 
   void *hr_shape_plan = nullptr;
 
-  if (!num_features)
+retry_shape_plan:
+  hr_shape_plan = shape_plan->harfrust_data.get_acquire ();
+  if (unlikely (!hr_shape_plan))
   {
-  retry_shape_plan:
-    hr_shape_plan = hb_shape_plan_get_user_data (shape_plan, &hb_object_key);
-    if (unlikely (!hr_shape_plan))
+    hr_shape_plan = _hb_harfrust_shape_plan_create_rs (font_data,
+						       shape_plan->key.props.script,
+						       shape_plan->key.props.language,
+						       shape_plan->key.props.direction,
+						       features, num_features);
+    if (hr_shape_plan &&
+	!shape_plan->harfrust_data.cmpexch (nullptr, hr_shape_plan))
     {
-      hr_shape_plan = _hb_harfrust_shape_plan_create_rs (font_data,
-							 shape_plan->key.props.script,
-							 shape_plan->key.props.language,
-							 shape_plan->key.props.direction);
-      if (hr_shape_plan &&
-	  !hb_shape_plan_set_user_data (shape_plan,
-				       &hb_object_key,
-				       hr_shape_plan,
-				       _hb_harfrust_shape_plan_destroy_rs,
-				       false))
-      {
-        _hb_harfrust_shape_plan_destroy_rs (hr_shape_plan);
-	goto retry_shape_plan;
-      }
+      _hb_harfrust_shape_plan_destroy_rs (hr_shape_plan);
+      goto retry_shape_plan;
     }
   }
 
-  // Encode buffer pre/post-context as UTF-8, so that HarfRust can use it.
-  constexpr int CONTEXT_BYTE_SIZE = 4 * hb_buffer_t::CONTEXT_LENGTH;
-  uint8_t pre_context[CONTEXT_BYTE_SIZE];
-  unsigned pre_context_len = 0;
-  for (unsigned i = buffer->context_len[0]; i; i--)
-    pre_context_len = hb_utf8_t::encode (pre_context + pre_context_len,
-					 pre_context + CONTEXT_BYTE_SIZE,
-					 buffer->context[0][i - 1]) - pre_context;
-  uint8_t post_context[CONTEXT_BYTE_SIZE];
-  unsigned post_context_len = 0;
-  for (unsigned i = 0; i < buffer->context_len[1]; i++)
-    post_context_len = hb_utf8_t::encode (post_context + post_context_len,
-					  post_context + CONTEXT_BYTE_SIZE,
-					  buffer->context[1][i]) - post_context;
+  /* HarfRust reports a shaping failure -- a max_ops / preprocessing-budget trip,
+   * an allocation failure, or an internal error -- by returning false, whereas
+   * the ot shaper always returns true and signals such failures through the
+   * buffer's success flag.  Mirror the ot shaper here: always return true and,
+   * on failure, mark the buffer unsuccessful, so that callers of the
+   * void-returning hb_shape() can detect the failure via
+   * hb_buffer_allocation_successful() instead of seeing a buffer that looks
+   * successful but is left unshaped. */
+  if (unlikely (!_hb_harfrust_shape_rs (font_data,
+					hr_shape_plan,
+					hr_buffer,
+					font,
+					buffer,
+					buffer->context[0],
+					buffer->context_len[0],
+					buffer->context[1],
+					buffer->context_len[1],
+					features,
+					num_features)))
+    buffer->successful = false;
 
-  return _hb_harfrust_shape_rs (font_data,
-				face_data,
-				hr_shape_plan,
-				hr_buffer,
-				font,
-				buffer,
-				pre_context,
-				pre_context_len,
-				post_context,
-				post_context_len,
-				features,
-				num_features);
+  return true;
 }
 
 

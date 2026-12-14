@@ -68,6 +68,20 @@ hb_ot_layout_table_find_feature (hb_face_t    *face,
 				 hb_tag_t      feature_tag,
 				 unsigned int *feature_index);
 
+HB_INTERNAL bool
+hb_ot_layout_lookup_would_substitute_with_buffer (hb_face_t            *face,
+						  unsigned int          lookup_index,
+						  const hb_codepoint_t *glyphs,
+						  unsigned int          glyphs_length,
+						  bool                  zero_context,
+						  hb_buffer_t          *buffer);
+
+HB_INTERNAL hb_array_t<const OT::Index>
+_hb_ot_layout_feature_with_variations_get_lookups (hb_face_t    *face,
+						   hb_tag_t      table_tag,
+						   unsigned int  feature_index,
+						   unsigned int  variations_index);
+
 
 /*
  * GDEF
@@ -101,6 +115,10 @@ HB_MARK_AS_FLAG_T (hb_ot_layout_glyph_props_flags_t);
 HB_INTERNAL void
 hb_ot_layout_substitute_start (hb_font_t    *font,
 			       hb_buffer_t  *buffer);
+
+HB_INTERNAL void
+hb_ot_layout_substitute_start_with_digest (hb_font_t    *font,
+					   hb_buffer_t  *buffer);
 
 namespace OT {
   struct hb_ot_apply_context_t;
@@ -159,7 +177,8 @@ static inline unsigned int
 _hb_next_syllable (hb_buffer_t *buffer, unsigned int start)
 {
   hb_glyph_info_t *info = buffer->info;
-  unsigned int count = buffer->len;
+  unsigned int count = start + hb_min (buffer->len - start,
+				       (unsigned) HB_MAX_SYLLABLE_LENGTH);
 
   unsigned int syllable = info[start].syllable();
   while (++start < count && syllable == info[start].syllable())
@@ -565,6 +584,20 @@ static inline bool
 _hb_glyph_info_multiplied (const hb_glyph_info_t *info)
 {
   return info->glyph_props() & HB_OT_LAYOUT_GLYPH_PROPS_MULTIPLIED;
+}
+
+static inline unsigned int
+_hb_glyph_info_get_lig_num_comps_in_ligation (const hb_glyph_info_t *info)
+{
+  /* When a glyph is decomposed by a MultipleSubst and its pieces later become
+   * components of a ligature, the pieces belong to the same ligature component
+   * as the first piece, matching how MarkBasePos attaches marks only to the
+   * first piece.  So the non-first pieces contribute no extra component.
+   * https://github.com/harfbuzz/harfbuzz/issues/4969 */
+  if (_hb_glyph_info_multiplied (info) &&
+      _hb_glyph_info_get_lig_comp (info))
+    return 0;
+  return _hb_glyph_info_get_lig_num_comps (info);
 }
 
 static inline bool

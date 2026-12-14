@@ -106,7 +106,9 @@ hb_fc_font_create (FcPattern *fcfont)
   if (!face) /* XXX MT-unsafe */
     face = hb_face_create (hb_blob_get_empty (), 0);
 
-  font = hb_font_create (face);
+  font = hb_font_create_without_funcs_or_fail (face);
+  if (!font)
+    return hb_font_get_empty ();
 
   hb_font_set_funcs (font,
 		     _hb_fc_get_font_funcs (),
@@ -135,13 +137,16 @@ hb_fc_can_render (hb_font_t *font, const char *text)
 
   unsigned int len;
   hb_glyph_info_t *info = hb_buffer_get_glyph_infos (buffer, &len);
+  hb_bool_t can_render = true;
   for (unsigned int i = 0; i < len; i++)
    {
     if (!info[i].codepoint)
      {
-      return false;
+      can_render = false;
+      break;
      }
    }
 
-  return true;
+  hb_buffer_destroy (buffer);
+  return can_render;
 }

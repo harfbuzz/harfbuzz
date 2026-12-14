@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-"""usage: ./gen-arabic-table.py ArabicShaping.txt UnicodeData.txt Blocks.txt
+"""usage: ./gen-arabic-table.py [--rust] ArabicShaping.txt UnicodeData.txt Blocks.txt
 
 Input files:
 * https://unicode.org/Public/UCD/latest/ucd/ArabicShaping.txt
@@ -9,6 +9,14 @@ Input files:
 """
 
 import os.path, sys
+
+import packTab
+
+if len(sys.argv) > 1 and sys.argv[1] == "--rust":
+	del sys.argv[1]
+	language = packTab.languages["rust"]
+else:
+	language = packTab.languages["c"]
 
 if len (sys.argv) != 4:
 	sys.exit (__doc__)
@@ -20,30 +28,18 @@ headers.append (["UnicodeData.txt does not have a header."])
 while files[0].readline ().find ('##################') < 0:
 	pass
 
-blocks = {}
-def read_blocks(f):
-	global blocks
-	for line in f:
-
-		j = line.find ('#')
-		if j >= 0:
-			line = line[:j]
-
-		fields = [x.strip () for x in line.split (';')]
-		if len (fields) == 1:
-			continue
-
-		uu = fields[0].split ('..')
-		start = int (uu[0], 16)
-		if len (uu) == 1:
-			end = start
-		else:
-			end = int (uu[1], 16)
-
-		t = fields[1]
-
-		for u in range (start, end + 1):
-			blocks[u] = t
+# Keep this in sync with hb_arabic_joiner_type_t in hb-ot-shaper-arabic.cc.
+JOINING_CODE = {
+	"JOINING_TYPE_U": 0,
+	"JOINING_TYPE_L": 1,
+	"JOINING_TYPE_R": 2,
+	"JOINING_TYPE_D": 3,
+	"JOINING_TYPE_C": 3,
+	"JOINING_GROUP_ALAPH": 4,
+	"JOINING_GROUP_DALATH_RISH": 5,
+	"JOINING_TYPE_T": 6,
+	"JOINING_TYPE_X": 7,
+}
 
 def print_joining_table(f):
 
@@ -65,106 +61,68 @@ def print_joining_table(f):
 			value = "JOINING_TYPE_" + fields[2]
 		values[u] = value
 
-	short_value = {}
-	for value in sorted (set ([v for v in values.values ()] + ['JOINING_TYPE_X'])):
-		short = ''.join(x[0] for x in value.split('_')[2:])
-		assert short not in short_value.values()
-		short_value[value] = short
+	code = packTab.Code ('_hb_arabic_joining' if language.name == "c" else 'arabic_joining')
+	data = {u: JOINING_CODE[v] for u, v in values.items ()}
+	sol = packTab.pack_table (data, default=JOINING_CODE['JOINING_TYPE_X'], compression=9)
+	if language.name == "c":
+		sol.genCode (code, 'joining_type', language=language, private=True)
 
-	print ()
-	for value,short in short_value.items():
-		print ("#define %s	%s" % (short, value))
-
-	uu = sorted(values.keys())
-	num = len(values)
-	all_blocks = set([blocks[u] for u in uu])
-
-	last = -100000
-	ranges = []
-	for u in uu:
-		if u - last <= 1+16*5:
-			ranges[-1][-1] = u
-		else:
-			ranges.append([u,u])
-		last = u
-
-	print ()
-	print ("static const uint8_t joining_table[] =")
-	print ("{")
-	last_block = None
-	offset = 0
-	for start,end in ranges:
-
+		print ("#include \"hb.hh\"")
 		print ()
-		print ("#define joining_offset_0x%04xu %d" % (start, offset))
-
-		for u in range(start, end+1):
-
-			block = blocks.get(u, last_block)
-			value = values.get(u, "JOINING_TYPE_X")
-
-			if block != last_block or u == start:
-				if u != start:
-					print ()
-				if block in all_blocks:
-					print ("\n  /* %s */" % block)
-				else:
-					print ("\n  /* FILLER */")
-				last_block = block
-				if u % 32 != 0:
-					print ()
-					print ("  /* %04X */" % (u//32*32), "  " * (u % 32), end="")
-
-			if u % 32 == 0:
-				print ()
-				print ("  /* %04X */ " % u, end="")
-			print ("%s," % short_value[value], end="")
+		code.print_code (file=sys.stdout, language=language, private=True)
 		print ()
+		print ("static unsigned int")
+		print ("joining_type (hb_codepoint_t u)")
+		print ("{")
+		print ("  return _hb_arabic_joining_joining_type (u);")
+		print ("}")
+		print ()
+	elif language.name == "rust":
+		sol.genCode (code, 'joining_type_u8', language=language, private=False)
 
-		offset += end - start + 1
-	print ()
-	occupancy = num * 100. / offset
-	print ("}; /* Table items: %d; occupancy: %d%% */" % (offset, occupancy))
-	print ()
-
-	page_bits = 12
-	print ()
-	print ("static unsigned int")
-	print ("joining_type (hb_codepoint_t u)")
-	print ("{")
-	print ("  switch (u >> %d)" % page_bits)
-	print ("  {")
-	pages = set([u>>page_bits for u in [s for s,e in ranges]+[e for s,e in ranges]])
-	for p in sorted(pages):
-		print ("    case 0x%0Xu:" % p)
-		for (start,end) in ranges:
-			if p not in [start>>page_bits, end>>page_bits]: continue
-			offset = "joining_offset_0x%04xu" % start
-			print ("      if (hb_in_range<hb_codepoint_t> (u, 0x%04Xu, 0x%04Xu)) return joining_table[u - 0x%04Xu + %s];" % (start, end, start, offset))
-		print ("      break;")
-		print ("")
-	print ("    default:")
-	print ("      break;")
-	print ("  }")
-	print ("  return X;")
-	print ("}")
-	print ()
-	for value,short in short_value.items():
-		print ("#undef %s" % (short))
-	print ()
+		print ("#![allow(unused_parens)]")
+		print ("#![allow(clippy::unnecessary_cast, clippy::unreadable_literal, clippy::double_parens)]")
+		print ()
+		print ("use crate::unicode::Codepoint;")
+		print ()
+		print (
+			"use super::arabic::ArabicJoiningType::{"
+			"self, D, GroupAlaph, GroupDalathRish, L, R, T, U, X};"
+		)
+		print ()
+		code.print_code (file=sys.stdout, language=language, private=False)
+		print ()
+		print ("#[inline]")
+		print ("pub(crate) fn joining_type (u: Codepoint) -> ArabicJoiningType")
+		print ("{")
+		print ("  match arabic_joining_joining_type_u8 (u as usize) {")
+		print ("    0 => U,")
+		print ("    1 => L,")
+		print ("    2 => R,")
+		print ("    3 => D,")
+		print ("    4 => GroupAlaph,")
+		print ("    5 => GroupDalathRish,")
+		print ("    6 => T,")
+		print ("    7 => X,")
+		print ("    _ => unreachable! (),")
+		print ("  }")
+		print ("}")
+		print ()
+	else:
+		assert False, "Unknown language: %s" % language.name
 
 LIGATURES = (
 	0xF2EE, 0xFC08, 0xFC0E, 0xFC12, 0xFC32, 0xFC3F, 0xFC40, 0xFC41, 0xFC42,
-	0xFC44, 0xFC4E, 0xFC5E, 0xFC60, 0xFC61, 0xFC62, 0xFC6A, 0xFC6D, 0xFC6F,
-	0xFC70, 0xFC73, 0xFC75, 0xFC86, 0xFC8F, 0xFC91, 0xFC94, 0xFC9C, 0xFC9D,
-	0xFC9E, 0xFC9F, 0xFCA1, 0xFCA2, 0xFCA3, 0xFCA4, 0xFCA8, 0xFCAA, 0xFCAC,
-	0xFCB0, 0xFCC9, 0xFCCA, 0xFCCB, 0xFCCC, 0xFCCD, 0xFCCE, 0xFCCF, 0xFCD0,
-	0xFCD1, 0xFCD2, 0xFCD3, 0xFCD5, 0xFCDA, 0xFCDB, 0xFCDC, 0xFCDD, 0xFD30,
-	0xFD88, 0xFEF5, 0xFEF6, 0xFEF7, 0xFEF8, 0xFEF9, 0xFEFA, 0xFEFB, 0xFEFC,
-	0xF201, 0xF211, 0xF2EE,
+	0xFC43, 0xFC44, 0xFC4E, 0xFC5E, 0xFC60, 0xFC61, 0xFC62, 0xFC6A, 0xFC6D,
+	0xFC6F, 0xFC70, 0xFC73, 0xFC75, 0xFC86, 0xFC8F, 0xFC91, 0xFC94, 0xFC9C,
+	0xFC9D, 0xFC9E, 0xFC9F, 0xFCA1, 0xFCA2, 0xFCA3, 0xFCA4, 0xFCA8, 0xFCAA,
+	0xFCAC, 0xFCB0, 0xFCC9, 0xFCCA, 0xFCCB, 0xFCCC, 0xFCCD, 0xFCCE, 0xFCCF,
+	0xFCD0, 0xFCD1, 0xFCD2, 0xFCD3, 0xFCD5, 0xFCDA, 0xFCDB, 0xFCDC, 0xFCDD,
+	0xFD30, 0xFD88, 0xFEF5, 0xFEF6, 0xFEF7, 0xFEF8, 0xFEF9, 0xFEFA, 0xFEFB,
+	0xFEFC, 0xF201, 0xF211,
 )
 
-def print_shaping_table(f):
+def read_shaping_table(f):
 
 	shapes = {}
 	ligatures = {}
@@ -213,24 +171,6 @@ def print_shaping_table(f):
 				shapes[items[0]] = {}
 			shapes[items[0]][shape] = c
 
-	print ()
-	print ("static const uint16_t shaping_table[][4] =")
-	print ("{")
-
-	keys = shapes.keys ()
-	min_u, max_u = min (keys), max (keys)
-	for u in range (min_u, max_u + 1):
-		s = [shapes[u][shape] if u in shapes and shape in shapes[u] else 0
-		     for shape in  ['initial', 'medial', 'final', 'isolated']]
-		value = ', '.join ("0x%04Xu" % c for c in s)
-		print ("  {%s}, /* U+%04X %s */" % (value, u, names[u] if u in names else ""))
-
-	print ("};")
-	print ()
-	print ("#define SHAPING_TABLE_FIRST	0x%04Xu" % min_u)
-	print ("#define SHAPING_TABLE_LAST	0x%04Xu" % max_u)
-	print ()
-
 	ligas_2 = {}
 	ligas_3 = {}
 	ligas_mark_2 = {}
@@ -269,6 +209,32 @@ def print_shaping_table(f):
 				ligas_2[liga[0]].append ((liga[1], c))
 			else:
 				raise Exception ("Unexpected number of ligature components", key)
+
+	return shapes, names, ligas_2, ligas_mark_2, ligas_3
+
+
+def print_shaping_table(f):
+
+	shapes, names, ligas_2, ligas_mark_2, ligas_3 = read_shaping_table (f)
+
+	print ()
+	print ("static const uint16_t shaping_table[][4] =")
+	print ("{")
+
+	keys = shapes.keys ()
+	min_u, max_u = min (keys), max (keys)
+	for u in range (min_u, max_u + 1):
+		s = [shapes[u][shape] if u in shapes and shape in shapes[u] else 0
+		     for shape in  ['initial', 'medial', 'final', 'isolated']]
+		value = ', '.join ("0x%04Xu" % c for c in s)
+		print ("  {%s}, /* U+%04X %s */" % (value, u, names[u] if u in names else ""))
+
+	print ("};")
+	print ()
+	print ("#define SHAPING_TABLE_FIRST	0x%04Xu" % min_u)
+	print ("#define SHAPING_TABLE_LAST	0x%04Xu" % max_u)
+	print ()
+
 	max_i = max (len (ligas_2[l]) for l in ligas_2)
 	print ()
 	print ("static const struct ligature_set_t {")
@@ -330,12 +296,53 @@ def print_shaping_table(f):
 	print ()
 
 
+def print_shaping_table_rust(f):
+
+	shapes, _, ligas_2, ligas_mark_2, ligas_3 = read_shaping_table (f)
+	min_u, max_u = min (shapes.keys ()), max (shapes.keys ())
+
+	print ()
+	print ("pub(crate) const SHAPING_TABLE: &[(u16, [u16; 4])] = &[")
+	for u in range (min_u, max_u + 1):
+		s = [shapes[u][shape] if u in shapes and shape in shapes[u] else 0
+		     for shape in ['initial', 'medial', 'final', 'isolated']]
+		if any (s):
+			value = ", ".join ("0x%04X" % c for c in s)
+			print ("    (0x%04X, [%s])," % (u, value))
+	print ("];")
+
+	print ()
+	print ("pub(crate) const LIGATURE_3_TABLE: &[([u16; 3], u16)] = &[")
+	for first in sorted (ligas_3.keys ()):
+		for liga in ligas_3[first]:
+			print ("    ([0x%04X, 0x%04X, 0x%04X], 0x%04X)," %
+			       (first, liga[0], liga[1], liga[2]))
+	print ("];")
+
+	print ()
+	print ("pub(crate) const LIGATURE_TABLE: &[([u16; 2], u16)] = &[")
+	for first in sorted (ligas_2.keys ()):
+		for liga in ligas_2[first]:
+			print ("    ([0x%04X, 0x%04X], 0x%04X)," %
+			       (first, liga[0], liga[1]))
+	print ("];")
+
+	print ()
+	print ("pub(crate) const LIGATURE_MARK_TABLE: &[([u16; 2], u16)] = &[")
+	for first in sorted (ligas_mark_2.keys ()):
+		for liga in ligas_mark_2[first]:
+			print ("    ([0x%04X, 0x%04X], 0x%04X)," %
+			       (first, liga[0], liga[1]))
+	print ("];")
+
+
 
 print ("/* == Start of generated table == */")
 print ("/*")
 print (" * The following table is generated by running:")
 print (" *")
-print (" *   ./gen-arabic-table.py ArabicShaping.txt UnicodeData.txt Blocks.txt")
+print (" *   ./gen-arabic-table.py %sArabicShaping.txt UnicodeData.txt Blocks.txt" %
+		("--rust " if language.name == "rust" else ""))
 print (" *")
 print (" * on files with these headers:")
 print (" *")
@@ -344,15 +351,20 @@ for h in headers:
 		print (" * %s" % (l.strip()))
 print (" */")
 print ()
-print ("#ifndef HB_OT_SHAPER_ARABIC_TABLE_HH")
-print ("#define HB_OT_SHAPER_ARABIC_TABLE_HH")
-print ()
+if language.name == "c":
+	print ("#ifndef HB_OT_SHAPER_ARABIC_TABLE_HH")
+	print ("#define HB_OT_SHAPER_ARABIC_TABLE_HH")
+	print ()
 
-read_blocks (files[2])
-print_joining_table (files[0])
-print_shaping_table (files[1])
+	print_joining_table (files[0])
+	print_shaping_table (files[1])
 
-print ()
-print ("#endif /* HB_OT_SHAPER_ARABIC_TABLE_HH */")
+	print ()
+	print ("#endif /* HB_OT_SHAPER_ARABIC_TABLE_HH */")
+elif language.name == "rust":
+	print_joining_table (files[0])
+	print_shaping_table_rust (files[1])
+else:
+	assert False, "Unknown language: %s" % language.name
 print ()
 print ("/* == End of generated table == */")

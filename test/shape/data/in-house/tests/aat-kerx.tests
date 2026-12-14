@@ -1,0 +1,250 @@
+# https://github.com/harfbuzz/harfbuzz/issues/6461
+# Synthetic kerx format 2 table: 3x3 matrix, row width 6 bytes.
+# Left offsets: 0,6,12,0,0; right offsets: 0,0,2,4,0.
+# Matrix: [0,0,0], [0,-80,30], [0,-50,-20]. Glyph E is unmapped.
+../fonts/9f0def61bfa49ffb44ba45c8703eee567c5bb816.ttf;;U+0041,U+0042;[A=0+560|B=1@-40,0+560]
+../fonts/9f0def61bfa49ffb44ba45c8703eee567c5bb816.ttf;;U+0041,U+0043;[A=0+615|C=1@15,0+615]
+../fonts/9f0def61bfa49ffb44ba45c8703eee567c5bb816.ttf;;U+0042,U+0043;[B=0+590|C=1@-10,0+590]
+../fonts/9f0def61bfa49ffb44ba45c8703eee567c5bb816.ttf;;U+0044,U+0043;[D=0+600|C=1+600]
+../fonts/9f0def61bfa49ffb44ba45c8703eee567c5bb816.ttf;;U+0042,U+0044;[B=0+600|D=1+600]
+../fonts/9f0def61bfa49ffb44ba45c8703eee567c5bb816.ttf;;U+0045,U+0042;[E=0+600|B=1+600]
+../fonts/9f0def61bfa49ffb44ba45c8703eee567c5bb816.ttf;;U+0041,U+0045;[A=0+600|E=1+600]
+../fonts/9f0def61bfa49ffb44ba45c8703eee567c5bb816.ttf;--features=-kern;U+0041,U+0042;[A=0+600|B=1+600]
+../fonts/76945ad2b2303cbdf235f5be45285993eb65694b.ttf;;U+0062,U+0078;[b=0+615|m=1@-440,600+150]
+../fonts/76945ad2b2303cbdf235f5be45285993eb65694b.ttf;;U+0062,U+0078,U+0078;[b=0+615|m=1@-440,600+150|m=2@-590,800+150]
+../fonts/a8b4a746c2d1a1fd5d5d6108e366e79c0ae74ef5.ttf;;U+0645,U+064F,U+062D,U+064E,U+0645,U+064E,U+0651,U+062F;[uni062F.fina=7+474|uni064E=4@107,-64+0|uni0651=4@109,-186+0|uni0645.medi=4+413|uni064E=2@200,-172+0|uni062D.medi=2+666|uni064F=0@143,-196+0|uni0645.init=0+456]
+../fonts/a8b4a746c2d1a1fd5d5d6108e366e79c0ae74ef5.ttf;;U+0643,U+064F,U+0644,U+064F,U+0651;[uni064F=2@112,-32+0|uni0651=2@128,-154+0|uni0644.fina=2+591|uni064F=0@56,-105+0|uni0643.init=0+415]
+# Cross-stream kerning followed by a backwards format 4 attachment.
+# Reset c's chain so m attaches to the unshifted b.
+../fonts/1bfb8aab9b49ef30e8deae3db271ca3dbc6208a1.ttf;;U+0078,U+007A,U+0062,U+0062;[m=0@925,600+150|c=1+600|b=2+615|b=3@0,100+615]
+../fonts/1bfb8aab9b49ef30e8deae3db271ca3dbc6208a1.ttf;;U+0078,U+007A,U+0062,U+0062,U+0062;[m=0@925,600+150|c=1+600|b=2+615|b=3@0,100+615|b=4@0,200+615]
+# https://github.com/harfbuzz/harfbuzz/issues/6536
+# Format 1 uses value indices and 0xFFFF terminators, preserving odd values.
+../fonts/36f8d640bc42f35a59e607bcf7c4aa70b63d4ef4.ttf;;U+0061,U+0061,U+0062;[a=0@50,0+611|a=1@40,0+601|b=2@31,0+646]
+../fonts/36f8d640bc42f35a59e607bcf7c4aa70b63d4ef4.ttf;--show-flags --unsafe-to-concat;U+0061,U+0061,U+0062;[a=0@50,0+611#2|a=1@40,0+601#3|b=2@31,0+646#3]
+../fonts/e4bec42ad0191b05c8bb95c58045a9156714cd66.ttf;;U+0061,U+0061,U+0062;[a=0@-50,0+511|a=1@-40,0+521|b=2@-31,0+584]
+../fonts/7125f48c02c32e8f8890bd3db88afa13c7ab8b18.ttf;;U+0061,U+0062;[a=0+561|b=1@30,0+645]
+../fonts/7125f48c02c32e8f8890bd3db88afa13c7ab8b18.ttf;;U+0063,U+0062;[c=0+480|b=1@70,0+685]
+../fonts/a14f746eb8b392338dcc4aa24f7b7450e48c0d7a.ttf;;U+0061,U+0061,U+0062;[a=0+561|a=1+561|b=2@31,0+646]
+../fonts/cc3a5bc0b7af5ea992fa8aa7810973e294d3b381.ttf;;U+0061,U+0061,U+0062;[a=0@42,0+603|a=1@17,0+578|b=2@44,0+659]
+
+# CoreText format 1 retains circular history instead of destructively popping.
+# Apple's written rules specify destructive pops and clearing on Reset:
+# https://developer.apple.com/fonts/TrueType-Reference-Manual/RM06/Chap6kerx.html
+# Native CoreText instead retains eight circular slots, initially pointing to
+# the first glyph of the run. Each action list walks backwards from the latest
+# push and wraps every eight values; zero values also advance that cursor.
+# The Reset flag is ignored. Legacy kern retains its existing pop rules.
+# These 35 cases were measured on macOS 15.8.2 and 26.6.2.
+# stack-leftover
+../fonts/661373fa372e6925c89d82332b60e5a791c8c9f7.ttf;;U+0061,U+0062,U+0063;[a=0+561|b=1@30,0+645|c=2+480]
+# stack-extra-value
+../fonts/a283202703174fdceb061162cb887ec84da5ec8b.ttf;;U+0061,U+0062;[a=0@60,0+621|b=1@10,0+625]
+# stack-double-push
+../fonts/b5cb7b50f2975a3375bf6688eb5211d37b16a90b.ttf;;U+0061,U+0062;[a=0@30,0+591|b=1+615]
+# stack-zero-first
+../fonts/4856acb0edc382fd8044d3d822760fed7b0b500e.ttf;;U+0061,U+0062;[a=0@30,0+591|b=1+615]
+# stack-zero-middle
+../fonts/ed2cc6cbd6f0b7c387a672a66d8e3e0be439fa64.ttf;;U+0061,U+0062,U+0063;[a=0@30,0+591|b=1+615|c=2@10,0+490]
+# stack-negative-odd
+../fonts/d79a66345d13c6c6a15c085da4a4c1640b13c810.ttf;;U+0061,U+0061,U+0062;[a=0@-50,0+511|a=1@-40,0+521|b=2@-31,0+584]
+# stack-arabic-shape
+../fonts/7ac4822ace9d0c1ebdb3dd52f15408c1be9582e0.ttf;;U+0061,U+0062,U+0063,U+0064;[a=0@50,0+611|b=1+615|c=2@20,0+500|d=3+615]
+# stream-20
+../fonts/b767b987abb0c618ba75fb65459feff4a73e20be.ttf;;U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062;[a=0@10,0+571|b=1@10,0+625|a=2@10,0+571|b=3@10,0+625|a=4@10,0+571|b=5@10,0+625|a=6@10,0+571|b=7@10,0+625|a=8@10,0+571|b=9@10,0+625|a=10@10,0+571|b=11@10,0+625|a=12@10,0+571|b=13@10,0+625|a=14@10,0+571|b=15@10,0+625|a=16@10,0+571|b=17@10,0+625|a=18@10,0+571|b=19@10,0+625]
+# reset-before-action
+../fonts/f25a8432cd33bdd82904d99f6040c799ce935473.ttf;;U+0061,U+0062;[a=0@30,0+591|b=1+615]
+# reset-and-push
+../fonts/b2993b8b29634aa46fc9e7bcb61eb6e87cf62972.ttf;;U+0061,U+0062;[a=0@20,0+581|b=1@10,0+625]
+# long-list-64
+../fonts/6bf9a24264162575b51da4af1eafaac975f0af2d.ttf;;U+0061;[a=0@64,0+625]
+# history-20
+../fonts/053b0fbe96e1a6ac02e1febd48dc9f28464f5d33.ttf;;U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062;[a=0@10,0+571|b=1@10,0+625|a=2@10,0+571|b=3@10,0+625|a=4@10,0+571|b=5@10,0+625|a=6@10,0+571|b=7@10,0+625|a=8@10,0+571|b=9@10,0+625|a=10@10,0+571|b=11@10,0+625|a=12@34,0+595|b=13@32,0+647|a=14@30,0+591|b=15@49,0+664|a=16@46,0+607|b=17@43,0+658|a=18@40,0+601|b=19@37,0+652]
+# history-1
+../fonts/053b0fbe96e1a6ac02e1febd48dc9f28464f5d33.ttf;;U+0061;[a=0@241,0+802]
+# history-2
+../fonts/053b0fbe96e1a6ac02e1febd48dc9f28464f5d33.ttf;;U+0061,U+0062;[a=0@214,0+775|b=1@37,0+652]
+# history-3
+../fonts/053b0fbe96e1a6ac02e1febd48dc9f28464f5d33.ttf;;U+0061,U+0062,U+0061;[a=0@184,0+745|b=1@40,0+655|a=2@37,0+598]
+# history-7
+../fonts/053b0fbe96e1a6ac02e1febd48dc9f28464f5d33.ttf;;U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061;[a=0@56,0+617|b=1@30,0+645|a=2@49,0+610|b=3@46,0+661|a=4@43,0+604|b=5@40,0+655|a=6@37,0+598]
+# history-8
+../fonts/053b0fbe96e1a6ac02e1febd48dc9f28464f5d33.ttf;;U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062;[a=0@34,0+595|b=1@32,0+647|a=2@30,0+591|b=3@49,0+664|a=4@46,0+607|b=5@43,0+658|a=6@40,0+601|b=7@37,0+652]
+# history-9
+../fonts/053b0fbe96e1a6ac02e1febd48dc9f28464f5d33.ttf;;U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061;[a=0@10,0+571|b=1@34,0+649|a=2@32,0+593|b=3@30,0+645|a=4@49,0+610|b=5@46,0+661|a=6@43,0+604|b=7@40,0+655|a=8@37,0+598]
+# history-16
+../fonts/053b0fbe96e1a6ac02e1febd48dc9f28464f5d33.ttf;;U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062;[a=0@10,0+571|b=1@10,0+625|a=2@10,0+571|b=3@10,0+625|a=4@10,0+571|b=5@10,0+625|a=6@10,0+571|b=7@10,0+625|a=8@34,0+595|b=9@32,0+647|a=10@30,0+591|b=11@49,0+664|a=12@46,0+607|b=13@43,0+658|a=14@40,0+601|b=15@37,0+652]
+# history-17
+../fonts/053b0fbe96e1a6ac02e1febd48dc9f28464f5d33.ttf;;U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061;[a=0@10,0+571|b=1@10,0+625|a=2@10,0+571|b=3@10,0+625|a=4@10,0+571|b=5@10,0+625|a=6@10,0+571|b=7@10,0+625|a=8@10,0+571|b=9@34,0+649|a=10@32,0+593|b=11@30,0+645|a=12@49,0+610|b=13@46,0+661|a=14@43,0+604|b=15@40,0+655|a=16@37,0+598]
+# late-first-push
+../fonts/6bf9a24264162575b51da4af1eafaac975f0af2d.ttf;;U+0062,U+0061;[b=0@56,0+671|a=1@8,0+569]
+# late-first-push-three
+../fonts/6bf9a24264162575b51da4af1eafaac975f0af2d.ttf;;U+0062,U+0062,U+0061;[b=0@56,0+671|b=1+615|a=2@8,0+569]
+# multiple-long-lists
+../fonts/6bf9a24264162575b51da4af1eafaac975f0af2d.ttf;;U+0061,U+0061,U+0061;[a=0@168,0+729|a=1@16,0+577|a=2@8,0+569]
+# reset-refill
+../fonts/b2993b8b29634aa46fc9e7bcb61eb6e87cf62972.ttf;;U+0061,U+0062,U+0061,U+0062;[a=0@20,0+581|b=1@10,0+625|a=2@20,0+581|b=3@10,0+625]
+# reset-empty
+../fonts/b2993b8b29634aa46fc9e7bcb61eb6e87cf62972.ttf;;U+0062;[b=0@30,0+645]
+# reset-repeat
+../fonts/b2993b8b29634aa46fc9e7bcb61eb6e87cf62972.ttf;;U+0061,U+0062,U+0062;[a=0@20,0+581|b=1@30,0+645|b=2@10,0+625]
+# reset-refill-late
+../fonts/b2993b8b29634aa46fc9e7bcb61eb6e87cf62972.ttf;;U+0061,U+0062,U+0061,U+0061,U+0062,U+0061;[a=0@20,0+581|b=1@10,0+625|a=2+561|a=3@20,0+581|b=4@10,0+625|a=5+561]
+# action-before-first-push
+../fonts/f25a8432cd33bdd82904d99f6040c799ce935473.ttf;;U+0062,U+0061;[b=0+615|a=1@10,0+571]
+# reset-without-push
+../fonts/f25a8432cd33bdd82904d99f6040c799ce935473.ttf;;U+0061,U+0062,U+0062;[a=0@50,0+611|b=1+615|b=2+615]
+# arabic-original
+../fonts/561bf77de7a26a5519dc384eddebfdff04c46c39.ttf;;U+0648,U+064E,U+0644,U+064E,U+062F;[uni062F.fina=4+474|uni064E=2@-61,-28+-51|uni0644.init=2+212|uni064E=0@36,-211+-121|uni0648=0+468]
+# arabic-revised
+../fonts/33f889c2024c188e23bec1c16a74ebb0c717bd7f.ttf;;U+0648,U+064E,U+0644,U+064E,U+062F;[uni062F.fina=4+474|uni064E=2@-61,-28+-51|uni0644.init=2+212|uni064E=0@36,-211+-121|uni0648=0+468]
+# reset-long-list
+../fonts/59e9061302a5ad5b85f9d7c2f702e194fa1d5fce.ttf;;U+0061,U+0062,U+0061;[a=0@112,0+673|b=1@8,0+623|a=2@8,0+569]
+# reset-without-push-long-list
+../fonts/9882e955795520416cc62be2e4b29648121fd57f.ttf;;U+0062,U+0061,U+0062,U+0061;[b=0@104,0+719|a=1@16,0+577|b=2+615|a=3@8,0+569]
+# reset-each-push-history
+../fonts/be58c7e67838c61088189342d65e6e6f9dd62345.ttf;;U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062,U+0061,U+0062;[a=0@10,0+571|b=1@10,0+625|a=2@10,0+571|b=3@10,0+625|a=4@10,0+571|b=5@10,0+625|a=6@10,0+571|b=7@10,0+625|a=8@10,0+571|b=9@10,0+625|a=10@10,0+571|b=11@10,0+625|a=12@34,0+595|b=13@32,0+647|a=14@30,0+591|b=15@49,0+664|a=16@46,0+607|b=17@43,0+658|a=18@40,0+601|b=19@37,0+652]
+
+../fonts/kerx-attachment-overflow.ttf;--no-glyph-names --no-clusters;41,78,301;[1+500|3+500|4@-1000,100+500]
+../fonts/kerx-attachment-overflow.ttf;--no-glyph-names --no-clusters;2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,2060,41,AD,78,301;[1+500|3+500|4@0,100+500]
+
+# How HarfBuzz Works report 38: GPOS positioning with kerx fallback kerning.
+# gpos-kerx
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=1;U+0041,U+0056;[A=0+560#2|V=1@-40,0+560#3]
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=1;U+0041,U+0301,U+0056;[A=0+560#2|acute=0@-260,600+0#2|V=2@-40,0+560#3]
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=0@-300,600+0#2|V=2+600#2]
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=1;U+0041,U+0056;[A=0+560#2|V=1@-40,0+560#3]
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=1;U+0041,U+0301,U+0056;[A=0+560#2|acute=1@-260,600+0#3|V=2@-40,0+560#3]
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=1@-300,600+0#3|V=2+600#2]
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=1;U+0041,U+0056;[A=0+560#2|V=1@-40,0+560#3]
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=1;U+0041,U+0301,U+0056;[A=0+560#2|acute=1@-260,600+0#3|V=2@-40,0+560#3]
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=1@-300,600+0#3|V=2+600#2]
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=1;U+0041,U+0056;[A=0+560#2|V=1@-40,0+560#3]
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=1;U+0041,U+0301,U+0056;[A=0+560#2|acute=0@-260,600+0#2|V=2@-40,0+560#3]
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/11e07cf5fba370815e56d631b49376e132589174.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=0@-300,600+0#2|V=2+600#2]
+# gpos-kern-kerx
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=1;U+0041,U+0056;[A=0+560|V=1+600#3]
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=1;U+0041,U+0301,U+0056;[A=0+600#2|acute=0@-300,600+0#2|V=2+600]
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=0@-300,600+0#2|V=2+600#2]
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=1;U+0041,U+0056;[A=0+560|V=1+600#3]
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=1;U+0041,U+0301,U+0056;[A=0+600#2|acute=1@-300,600+0#3|V=2+600]
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=1@-300,600+0#3|V=2+600#2]
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=1;U+0041,U+0056;[A=0+560|V=1+600#3]
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=1;U+0041,U+0301,U+0056;[A=0+600#2|acute=1@-300,600+0#3|V=2+600]
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=1@-300,600+0#3|V=2+600#2]
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=1;U+0041,U+0056;[A=0+560|V=1+600#3]
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=1;U+0041,U+0301,U+0056;[A=0+600#2|acute=0@-300,600+0#2|V=2+600]
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/e02ccd47995402cbb5ae6427caae9f022d62fdb6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=0@-300,600+0#2|V=2+600#2]
+# kerx
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=1;U+0041,U+0056;[A=0+560#2|V=1@-40,0+560#3]
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=1;U+0041,U+0301,U+0056;[A=0+560#2|acute=0+200#2|V=2@-40,0+560#3]
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=0+200#2|V=2+600#2]
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=1;U+0041,U+0056;[A=0+560#2|V=1@-40,0+560#3]
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=1;U+0041,U+0301,U+0056;[A=0+560#2|acute=1+200#3|V=2@-40,0+560#3]
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=1+200#3|V=2+600#2]
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=1;U+0041,U+0056;[A=0+560#2|V=1@-40,0+560#3]
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=1;U+0041,U+0301,U+0056;[A=0+560#2|acute=1+200#3|V=2@-40,0+560#3]
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=1+200#3|V=2+600#2]
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=1;U+0041,U+0056;[A=0+560#2|V=1@-40,0+560#3]
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=1;U+0041,U+0301,U+0056;[A=0+560#2|acute=0+200#2|V=2@-40,0+560#3]
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/b586a239d6b75ee4e7931ecbe86a8117145cb041.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=0+200#2|V=2+600#2]
+
+# GPOS keeps its attachment chains; only ordinary kerx kerning may run alongside it.
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=0@-300,600+0#2|V=2+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=0;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=1@-300,600+0#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=1;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=1;U+0041,U+0301,U+0056;[A=0+600#2|acute=0@-300,600+0#2|V=2+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=1;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=1@-300,600+0#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=1@-300,600+0#3|V=2+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=0;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=2@-300,600+0#3]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=1;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=1;U+0041,U+0301,U+0056;[A=0+600#2|acute=1@-300,600+0#3|V=2+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=1;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=2@-300,600+0#3]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=1@-300,600+0#3|V=2+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=0;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=2@-300,600+0#3]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=1;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=1;U+0041,U+0301,U+0056;[A=0+600#2|acute=1@-300,600+0#3|V=2+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=1;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=2@-300,600+0#3]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=0@-300,600+0#2|V=2+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=0;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=1@-300,600+0#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=1;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=1;U+0041,U+0301,U+0056;[A=0+600#2|acute=0@-300,600+0#2|V=2+600#2]
+../fonts/7b8fa611ac24d73c8359e23d25c33aa9269351b6.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=1;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=1@-300,600+0#2]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=0+200#2|V=2+600#2]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=0;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=1+200#2]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=1;U+0041,U+0056;[A=0+600#2|V=1@0,80+600#3]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=1;U+0041,U+0301,U+0056;[A=0+600#2|acute=0+200#2|V=2@0,80+600#3]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=1;U+0041,U+0056,U+0301;[A=0+600#2|V=1@0,80+600#3|acute=1@0,80+200#3]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=1+200#3|V=2+600#2]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=0;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=2+200#3]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=1;U+0041,U+0056;[A=0+600#2|V=1@0,80+600#3]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=1;U+0041,U+0301,U+0056;[A=0+600#2|acute=1+200#3|V=2@0,80+600#3]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=1;U+0041,U+0056,U+0301;[A=0+600#2|V=1@0,80+600#3|acute=2@0,80+200#3]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=1+200#3|V=2+600#2]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=0;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=2+200#3]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=1;U+0041,U+0056;[A=0+600#2|V=1@0,80+600#3]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=1;U+0041,U+0301,U+0056;[A=0+600#2|acute=1+200#3|V=2@0,80+600#3]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=1;U+0041,U+0056,U+0301;[A=0+600#2|V=1@0,80+600#3|acute=2@0,80+200#3]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=0+200#2|V=2+600#2]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=0;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=1+200#2]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=1;U+0041,U+0056;[A=0+600#2|V=1@0,80+600#3]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=1;U+0041,U+0301,U+0056;[A=0+600#2|acute=0+200#2|V=2@0,80+600#3]
+../fonts/8910c4d8b22c397731b130b6ab9016bdae3b8ff8.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=1;U+0041,U+0056,U+0301;[A=0+600#2|V=1@0,80+600#3|acute=1@0,80+200#3]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=0@-300,600+0#2|V=2+600#2]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=0;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=1@-300,600+0#2]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=1;U+0041,U+0056;[A=0+560#2|V=1@-40,0+560#3]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=1;U+0041,U+0301,U+0056;[A=0+560#2|acute=0@-260,600+0#2|V=2@-40,0+560#3]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=0 --features=kern=1;U+0041,U+0056,U+0301;[A=0+560#2|V=1@-40,0+560#3|acute=1@-300,600+0#3]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=1@-300,600+0#3|V=2+600#2]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=0;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=2@-300,600+0#3]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=1;U+0041,U+0056;[A=0+560#2|V=1@-40,0+560#3]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=1;U+0041,U+0301,U+0056;[A=0+560#2|acute=1@-260,600+0#3|V=2@-40,0+560#3]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=1 --features=kern=1;U+0041,U+0056,U+0301;[A=0+560#2|V=1@-40,0+560#3|acute=2@-300,600+0#3]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=1@-300,600+0#3|V=2+600#2]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=0;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=2@-300,600+0#3]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=1;U+0041,U+0056;[A=0+560#2|V=1@-40,0+560#3]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=1;U+0041,U+0301,U+0056;[A=0+560#2|acute=1@-260,600+0#3|V=2@-40,0+560#3]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=2 --features=kern=1;U+0041,U+0056,U+0301;[A=0+560#2|V=1@-40,0+560#3|acute=2@-300,600+0#3]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=0;U+0041,U+0056;[A=0+600#2|V=1+600#2]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=0;U+0041,U+0301,U+0056;[A=0+600#2|acute=0@-300,600+0#2|V=2+600#2]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=0;U+0041,U+0056,U+0301;[A=0+600#2|V=1+600#2|acute=1@-300,600+0#2]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=1;U+0041,U+0056;[A=0+560#2|V=1@-40,0+560#3]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=1;U+0041,U+0301,U+0056;[A=0+560#2|acute=0@-260,600+0#2|V=2@-40,0+560#3]
+../fonts/bedbc7aacfe874c3968aa3d9662159fdd574b2f7.ttf;--show-flags --unsafe-to-concat --safe-to-insert-tatweel --cluster-level=3 --features=kern=1;U+0041,U+0056,U+0301;[A=0+560#2|V=1@-40,0+560#3|acute=1@-300,600+0#3]
+
+# With GPOS, skip kerx state machines and attachments but retain ordinary pairs.
+# Format 1 plus GPOS dist positioning and a format 0 pair.
+../fonts/5f418a3270c1dea219eb6a455deda7b47c0a7642.ttf;;U+0061,U+0061,U+0062;[a=0@20,30+561|a=1@20,30+521|b=2@-40,0+575]
+../fonts/5f418a3270c1dea219eb6a455deda7b47c0a7642.ttf;--features=kern=0;U+0061,U+0061,U+0062;[a=0@20,30+561|a=1@20,30+561|b=2+615]
+# Format 4 without CrossStream plus GPOS mark positioning and a format 0 pair.
+../fonts/aa12cb2b7cc2ebe0a83bf41174e733e268ce63d3.ttf;;U+0041,U+0078,U+0301;[A=0+460|x=1@-40,0+460|acute=1@-200,600+0]
+../fonts/aa12cb2b7cc2ebe0a83bf41174e733e268ce63d3.ttf;--features=kern=0;U+0041,U+0078,U+0301;[A=0+500|x=1+500|acute=1@-200,600+0]
+
+# How HarfBuzz Works report 40: default OT contour-point support remains disabled.
+../fonts/e3fbfe1110e277b89dc44ad184c4362b6764b237.ttf;--font-funcs=ot;U+0041,U+0301;[A=0+600|acute=0+200]
+../fonts/e3fbfe1110e277b89dc44ad184c4362b6764b237.ttf;--font-funcs=ot --variations=wght=1;U+0042,U+0301;[B=0+600|acute=0+200]
+../fonts/7834fd0341351d1e51332870432b51b3e66876ed.ttf;--font-funcs=ot;U+0041,U+0301;[A=0+600|acute=0+200]
+../fonts/e3fbfe1110e277b89dc44ad184c4362b6764b237.ttf;--font-funcs=ot --direction=ttb;U+0041,U+0301;[A=0@-300,-800+0,-1000|acute=0@-100,-800+0,-1000]

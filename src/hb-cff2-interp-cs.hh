@@ -55,7 +55,7 @@ struct blend_arg_t : number_t
   void reset_blends ()
   {
     numValues = valueIndex = 0;
-    deltas.shrink (0);
+    deltas.clear ();
   }
 
   unsigned int numValues;
@@ -78,7 +78,8 @@ struct cff2_cs_interp_env_t : cs_interp_env_t<ELEM, CFF2Subrs>
     num_coords = num_coords_;
     varStore = acc.varStore;
     do_blend = num_coords && varStore->size;
-    set_ivs (acc.privateDicts[fd].ivs);
+    orig_ivs = acc.privateDicts[fd].ivs;
+    set_ivs (orig_ivs);
   }
 
   ~cff2_cs_interp_env_t ()
@@ -150,7 +151,12 @@ struct cff2_cs_interp_env_t : cs_interp_env_t<ELEM, CFF2Subrs>
 	region_count = varStore->varStore.get_region_index_count (get_ivs ());
 	if (do_blend)
 	{
-	  if (unlikely (!scalars->resize_exact (region_count)))
+	  /* Evaluating the scalars walks up to axisCount axes for each region
+	   * index, both font-controlled 16-bit counts.  Charge that before
+	   * doing it, so a blend which then fails its operand check has paid. */
+	  unsigned int axis_count = varStore->varStore.get_region_list ().axisCount;
+	  if (unlikely (!SUPER::spend_budget (region_count, hb_max (1u, axis_count)) ||
+			!scalars->resize_exact (region_count)))
 	    SUPER::set_error ();
 	  else
 	    varStore->varStore.get_region_scalars (get_ivs (), coords, num_coords,
@@ -179,6 +185,8 @@ struct cff2_cs_interp_env_t : cs_interp_env_t<ELEM, CFF2Subrs>
   void	 set_region_count (unsigned int region_count_) { region_count = region_count_; }
   unsigned int get_ivs () const { return ivs; }
   void	 set_ivs (unsigned int ivs_) { ivs = ivs_; }
+  /* The FD's private-dict ivs, before any vsindex op in the charstring. */
+  unsigned int get_orig_ivs () const { return orig_ivs; }
   bool	 seen_vsindex () const { return seen_vsindex_; }
 
   double blend_deltas (hb_array_t<const ELEM> deltas) const
@@ -198,12 +206,19 @@ struct cff2_cs_interp_env_t : cs_interp_env_t<ELEM, CFF2Subrs>
 
   bool have_coords () const { return num_coords; }
 
+  /* Subsetter instancing can defer rounding until absolute points are known. */
+  bool round_blends = true;
+
+  /* Some analysis passes need only blend presence, not symbolic deltas. */
+  bool preserve_blends = true;
+
   protected:
   const int     *coords;
   unsigned int  num_coords;
   const	 CFF2ItemVariationStore *varStore;
   unsigned int  region_count;
   unsigned int  ivs;
+  unsigned int  orig_ivs;
   hb_vector_t<float>  *scalars = nullptr;
   hb_atomic_t<hb_vector_t<float> *> *cached_scalars_vector = nullptr;
   bool	  do_blend;
@@ -215,6 +230,9 @@ struct cff2_cs_interp_env_t : cs_interp_env_t<ELEM, CFF2Subrs>
 template <typename OPSET, typename PARAM, typename ELEM, typename PATH=path_procs_null_t<cff2_cs_interp_env_t<ELEM>, PARAM>>
 struct cff2_cs_opset_t : cs_opset_t<ELEM, OPSET, cff2_cs_interp_env_t<ELEM>, PARAM, PATH>
 {
+  /* Retained subroutine collection needs only blend identity. */
+  static constexpr bool preserve_blends = false;
+
   static void process_op (op_code_t op, cff2_cs_interp_env_t<ELEM> &env, PARAM& param)
   {
     switch (op) {
@@ -259,7 +277,35 @@ struct cff2_cs_opset_t : cs_opset_t<ELEM, OPSET, cff2_cs_interp_env_t<ELEM>, PAR
 				 unsigned n, unsigned i)
   {
     if (env.have_coords ())
-      arg.set_int (round (arg.to_real () + env.blend_deltas (blends)));
+    {
+      double v = arg.to_real () + env.blend_deltas (blends);
+      arg.set_real (env.round_blends ? round (v) : v);
+      return;
+    }
+
+    /* Without coordinates, the flat delta vector cannot represent a
+     * product of region scalars. Do not discard a delta's own blend. */
+    if (OPSET::preserve_blends && env.preserve_blends)
+      for (const ELEM &delta : blends)
+	if (unlikely (delta.blending ()))
+	{
+	  env.set_error ();
+	  return;
+	}
+
+    if (unlikely (arg.blending ()))
+    {
+      /* A blend result used as an operand of a later blend: the value is
+       * default + inner deltas + outer deltas, so accumulate the deltas. */
+      hb_vector_t<number_t> inner = std::move (arg.deltas);
+      arg.set_blends (n, i, blends);
+      if (likely (inner.length == arg.deltas.length))
+	for (unsigned j = 0; j < inner.length; j++)
+	  arg.deltas.arrayZ[j].set_real (arg.deltas.arrayZ[j].to_real () +
+					 inner.arrayZ[j].to_real ());
+      else
+	env.set_error ();
+    }
     else
       arg.set_blends (n, i, blends);
   }
@@ -281,17 +327,25 @@ struct cff2_cs_opset_t : cs_opset_t<ELEM, OPSET, cff2_cs_interp_env_t<ELEM>, PAR
     k = env.get_region_count ();
     n = env.argStack.pop_uint ();
     /* copy the blend values into blend array of the default values */
-    unsigned int start = env.argStack.get_count () - ((k+1) * n);
-    /* let an obvious error case fail, but note CFF2 spec doesn't forbid n==0 */
-    if (unlikely (start > env.argStack.get_count ()))
+    unsigned int count = env.argStack.get_count ();
+    unsigned int total;
+    if (unlikely (hb_unsigned_mul_overflows (k + 1, n, &total) || total > count))
     {
       env.set_error ();
       return;
     }
+    /* Charge the default values too: with no regions there are no deltas to
+     * pop, so the same operands can be blended over and over. */
+    if (unlikely (!env.spend_budget (HB_BUDGET_1, total)))
+    {
+      env.set_error ();
+      return;
+    }
+    unsigned int start = count - total;
     for (unsigned int i = 0; i < n; i++)
     {
       const hb_array_t<const ELEM> blends = env.argStack.sub_array (start + n + (i * k), k);
-      process_arg_blend (env, env.argStack[start + i], blends, n, i);
+      process_arg_blend (env, env.argStack.arrayZ[start + i], blends, n, i);
     }
 
     /* pop off blend values leaving default values now adorned with blend values */

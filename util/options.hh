@@ -56,7 +56,6 @@
 #include <glib.h>
 #include <glib/gprintf.h>
 
-
 enum return_value_t
 {
   RETURN_VALUE_SUCCESS = 0,
@@ -67,6 +66,33 @@ enum return_value_t
 } return_value = RETURN_VALUE_SUCCESS;
 
 static inline void fail (hb_bool_t suggest_help, const char *format, ...) G_GNUC_NORETURN G_GNUC_PRINTF (2, 3);
+
+struct argv_t
+{
+  argv_t (int argc_, char **argv_)
+  : argc (argc_), argv (argv_)
+  {
+#ifdef G_OS_WIN32
+    argv_utf8 = g_win32_get_command_line ();
+    argc = (int) g_strv_length (argv_utf8);
+    argv = argv_utf8;
+#endif
+  }
+
+  ~argv_t ()
+  {
+#ifdef G_OS_WIN32
+    g_strfreev (argv_utf8);
+#endif
+  }
+
+  int argc;
+  char **argv;
+
+#ifdef G_OS_WIN32
+  gchar **argv_utf8 = nullptr;
+#endif
+};
 
 static inline void
 fail (hb_bool_t suggest_help, const char *format, ...)
@@ -193,7 +219,7 @@ struct option_parser_t
 
       // See also
       g_string_append_printf (s, "\n\n*See also*\n");
-      g_string_append_printf (s, "  hb-view(1), hb-shape(1), hb-subset(1), hb-info(1)");
+      g_string_append_printf (s, "  hb-view(1), hb-shape(1), hb-raster(1), hb-vector(1), hb-subset(1), hb-info(1)");
     }
 
     // Footer
@@ -259,6 +285,12 @@ inline bool
 option_parser_t::parse (int *argc, char ***argv, bool ignore_error)
 {
   setlocale (LC_ALL, "");
+  /* Parse numbers with a '.' radix regardless of the environment's
+   * LC_NUMERIC. Options like --font-size, --margin and --font-extents
+   * read floats with sscanf("%lf"), which otherwise mis-parses e.g.
+   * "10.5" as 10 under a comma-radix locale. This matches the ascii
+   * number handling already used for --width via g_ascii_strtod. */
+  setlocale (LC_NUMERIC, "C");
 
   add_exit_code (RETURN_VALUE_SUCCESS, "Success.");
   add_exit_code (RETURN_VALUE_OPTION_PARSING_FAILED, "Option parsing failed.");
@@ -266,7 +298,21 @@ option_parser_t::parse (int *argc, char ***argv, bool ignore_error)
   set_full_description ();
 
   GError *parse_error = nullptr;
-  if (!g_option_context_parse (context, argc, argv, &parse_error))
+  bool parse_ok;
+#ifdef G_OS_WIN32
+  /* g_option_context_parse() on Windows converts argv from the ACP via
+   * g_locale_to_utf8(), but argv is already in UTF-8.
+   * Use g_option_context_parse_strv() to skip the locale conversion. */
+  gchar **win32_argv = g_new (gchar *, *argc + 1);
+  for (int i = 0; i < *argc; i++)
+    win32_argv[i] = g_strdup ((*argv)[i]);
+  win32_argv[*argc] = nullptr;
+  parse_ok = g_option_context_parse_strv (context, &win32_argv, &parse_error);
+  g_strfreev (win32_argv);
+#else
+  parse_ok = g_option_context_parse (context, argc, argv, &parse_error);
+#endif
+  if (!parse_ok)
   {
     if (parse_error)
     {
@@ -283,6 +329,27 @@ option_parser_t::parse (int *argc, char ***argv, bool ignore_error)
   }
   return true;
 }
+
+struct iteration_options_t
+{
+  void add_options (option_parser_t *parser)
+  {
+    GOptionEntry entries[] =
+    {
+      {"num-iterations",	'n', G_OPTION_FLAG_IN_MAIN,
+				G_OPTION_ARG_INT,	&this->num_iterations,	"Run N iterations (default: 1)",	"N"},
+      {nullptr}
+    };
+    parser->add_group (entries,
+		       "iterations",
+		       "Iteration options:",
+		       "Options controlling repeated execution",
+		       this,
+		       false);
+  }
+
+  unsigned int num_iterations = 1;
+};
 
 
 /* fallback implementation for scalbn()/scalbnf() for pre-2013 MSVC */
@@ -319,12 +386,14 @@ parse_color (const char *s,
   sa = 255;
   if (sscanf (s, "%2x%2x%2x%2x", &sr, &sg, &sb, &sa) <= 2)
   {
-    if (sscanf (s, "%1x%1x%1x%1x", &sr, &sg, &sb, &sa) >= 3)
+    int n = sscanf (s, "%1x%1x%1x%1x", &sr, &sg, &sb, &sa);
+    if (n >= 3)
     {
       sr *= 17;
       sg *= 17;
       sb *= 17;
-      sa *= 17;
+      if (n >= 4)
+	sa *= 17;
       ret = true;
     }
   }
@@ -340,6 +409,30 @@ parse_color (const char *s,
   }
 
   return ret;
+}
+
+static inline bool
+parse_1to4_doubles (const char *arg,
+                    double *t,
+                    double *r,
+                    double *b,
+                    double *l)
+{
+  double tt, rr, bb, ll;
+  switch (sscanf (arg, "%lf%*[ ,]%lf%*[ ,]%lf%*[ ,]%lf", &tt, &rr, &bb, &ll))
+  {
+    case 1: rr = tt; HB_FALLTHROUGH;
+    case 2: bb = tt; HB_FALLTHROUGH;
+    case 3: ll = rr; HB_FALLTHROUGH;
+    case 4:
+      if (t) *t = tt;
+      if (r) *r = rr;
+      if (b) *b = bb;
+      if (l) *l = ll;
+      return true;
+    default:
+      return false;
+  }
 }
 
 
