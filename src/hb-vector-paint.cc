@@ -636,6 +636,10 @@ hb_vector_paint_glyph (hb_vector_paint_t *paint,
  * short IDs hb-vector uses for clipPaths, gradients, and use-refs
  * don't collide in the DOM.
  *
+ * The prefix is written into `id` attributes and `url(#...)`
+ * references, where nothing can be escaped, so every character
+ * outside `A-Z`, `a-z`, `0-9`, `-` and `_` is stored as `_`.
+ *
  * No effect on PDF output.
  *
  * Since: 14.2.0
@@ -653,7 +657,16 @@ hb_vector_paint_set_svg_prefix (hb_vector_paint_t *paint,
     char *copy = (char *) hb_malloc (len + 1);
     if (likely (copy))
     {
-      hb_memcpy (copy, prefix, len);
+      for (unsigned i = 0; i < len; i++)
+      {
+	char c = prefix[i];
+	if (!((c >= 'a' && c <= 'z') ||
+	      (c >= 'A' && c <= 'Z') ||
+	      (c >= '0' && c <= '9') ||
+	      c == '-' || c == '_'))
+	  c = '_';
+	copy[i] = c;
+      }
       copy[len] = '\0';
       paint->id_prefix = copy;
       paint->id_prefix_length = len;
@@ -666,8 +679,9 @@ hb_vector_paint_set_svg_prefix (hb_vector_paint_t *paint,
  * hb_vector_paint_get_svg_prefix:
  * @paint: a paint context.
  *
- * Returns the SVG id prefix previously set on @paint, or `""` if
- * none was set.  The pointer remains valid until the next call to
+ * Returns the SVG id prefix previously set on @paint, in the form
+ * hb_vector_paint_set_svg_prefix() stored it, or `""` if none was
+ * set.  The pointer remains valid until the next call to
  * hb_vector_paint_set_svg_prefix() or hb_vector_paint_reset() on the
  * same context.
  *
