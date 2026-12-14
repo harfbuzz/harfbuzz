@@ -53,6 +53,8 @@ if cpp.get_argument_syntax() == 'msvc'
   # If a warning is harmless but hard to fix, use '/woXXXX' so it's shown once
   # NOTE: Only add warnings here if you are sure they're spurious
   msvc_args = [
+    '/D_CRT_SECURE_NO_WARNINGS', # Standard C functions are used intentionally.
+    '/D_CRT_NONSTDC_NO_WARNINGS', # Keep portable POSIX function names.
     '/wd4244', # lossy type conversion (e.g. double -> int)
     '/bigobj', # hb-subset.cc -- compile error C1128: number of sections exceeded object file format limit
     cpp.get_supported_arguments(['/utf-8']), # set the input encoding to utf-8
