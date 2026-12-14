@@ -126,6 +126,7 @@ public:
     if (fontFileReferenceKeySize != sizeof (uint64_t))
       return E_INVALIDARG;
     uint64_t fontFileKey = * (uint64_t *) fontFileReferenceKey;
+    hb_lock_t lock {mutex};
     IDWriteFontFileStream *stream = mFontStreams.get (fontFileKey);
     if (!stream)
       return E_FAIL;
