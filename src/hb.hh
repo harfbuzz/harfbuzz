@@ -235,7 +235,8 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN 1
 #endif
-#else
+#elif !defined(__clang__) && \
+      ((defined(_MSC_VER) && _MSC_VER >= 1500) || (__GNUC__ < 4))
 #include <intrin.h>
 #endif
 #endif
