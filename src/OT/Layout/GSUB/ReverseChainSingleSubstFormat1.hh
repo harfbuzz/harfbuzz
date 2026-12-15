@@ -233,7 +233,8 @@ struct ReverseChainSingleSubstFormat1_2
 
     if (unlikely (index >= substitute.len)) return_trace (false);
 
-    unsigned int start_index = 0, end_index = 0;
+    unsigned int start_index = 0;
+    unsigned int end_index = c->buffer->concat_overlap () ? c->buffer->idx + 1 : 0;
     if (match_backtrack (c,
                          backtrack.len, backtrack.arrayZ,
                          match_coverage, this,
@@ -268,7 +269,7 @@ struct ReverseChainSingleSubstFormat1_2
     }
     else
     {
-      c->buffer->unsafe_to_concat_from_outbuffer (start_index, end_index);
+      c->buffer->unsafe_to_concat_on_failure (start_index, end_index, true);
       return_trace (false);
     }
   }

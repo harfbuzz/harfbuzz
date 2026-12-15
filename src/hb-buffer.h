@@ -87,7 +87,9 @@ typedef struct hb_glyph_info_t {
  * 				   This can be used to optimize paragraph
  * 				   layout, by avoiding re-shaping of each line
  * 				   after line-breaking.
- * @HB_GLYPH_FLAG_UNSAFE_TO_CONCAT: Indicates that if input text is changed on one
+ * @HB_GLYPH_FLAG_UNSAFE_TO_CONCAT: In the default unsafe-to-concat mode (see
+ *                               hb_buffer_set_unsafe_to_concat_mode()),
+ *                               indicates that if input text is changed on one
  * 				   side of the beginning of the cluster this glyph
  * 				   is part of, then the shaping results for the
  * 				   other side might change.
@@ -413,6 +415,43 @@ hb_buffer_set_flags (hb_buffer_t       *buffer,
 
 HB_EXTERN hb_buffer_flags_t
 hb_buffer_get_flags (const hb_buffer_t *buffer);
+
+/**
+ * hb_buffer_unsafe_to_concat_mode_t:
+ * @HB_BUFFER_UNSAFE_TO_CONCAT_MODE_DEFAULT: Produce flags for concatenating
+ *   independently shaped text, as described in #hb_glyph_flags_t.
+ * @HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLAP: Produce flags for incremental
+ *   reshaping with unchanged overlap.
+ *
+ * Selects the guarantee provided by #HB_GLYPH_FLAG_UNSAFE_TO_CONCAT. Both
+ * modes require #HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT.
+ *
+ * In overlap mode, let | denote a cluster boundary clear of the flag and
+ * [X] the shaped result of X. Given [A | M | B], where M is nonempty unchanged
+ * text, shape A' M with the same font, properties, features, and mode. If its
+ * result is [A' | M], the old shaped B can be appended to obtain [A' M B].
+ * The symmetric operation can reuse a prefix. If the interior boundary is
+ * unsafe, extend the overlap and retry. The overlap must contain glyphs;
+ * input consisting only of removed characters is insufficient.
+ *
+ * Clear boundaries also permit splitting, as with
+ * #HB_GLYPH_FLAG_UNSAFE_TO_BREAK. They do not permit concatenating unrelated
+ * pieces without overlap. Cached shaping results must retain their mode.
+ * No guarantee is made that all usable boundaries are reported.
+ *
+ * XSince: REPLACEME
+ */
+typedef enum {
+  HB_BUFFER_UNSAFE_TO_CONCAT_MODE_DEFAULT = 0,
+  HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLAP = 1
+} hb_buffer_unsafe_to_concat_mode_t;
+
+HB_EXTERN void
+hb_buffer_set_unsafe_to_concat_mode (hb_buffer_t *buffer,
+                                    hb_buffer_unsafe_to_concat_mode_t mode);
+
+HB_EXTERN hb_buffer_unsafe_to_concat_mode_t
+hb_buffer_get_unsafe_to_concat_mode (const hb_buffer_t *buffer);
 
 /**
  * hb_buffer_cluster_level_t:

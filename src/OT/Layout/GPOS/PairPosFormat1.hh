@@ -161,7 +161,7 @@ struct PairPosFormat1_3
     unsigned unsafe_to;
     if (unlikely (!skippy_iter.next (&unsafe_to)))
     {
-      buffer->unsafe_to_concat (buffer->idx, unsafe_to);
+      buffer->unsafe_to_concat_on_failure (buffer->idx, unsafe_to);
       return_trace (false);
     }
 
@@ -170,7 +170,7 @@ struct PairPosFormat1_3
 	index < pairSet.len &&
 	!cache->pair_sets[index].may_have (buffer->info[skippy_iter.idx].codepoint))
     {
-      buffer->unsafe_to_concat (buffer->idx, skippy_iter.idx + 1);
+      buffer->unsafe_to_concat_on_failure (buffer->idx, buffer->concat_failure_end (skippy_iter.idx));
       return_trace (false);
     }
 #endif

@@ -276,6 +276,7 @@ hb_buffer_t::similar (const hb_buffer_t &src)
   unicode = hb_unicode_funcs_reference (src.unicode);
   flags = src.flags;
   cluster_level = src.cluster_level;
+  unsafe_to_concat_mode = src.unsafe_to_concat_mode;
   replacement = src.replacement;
   invisible = src.invisible;
   not_found = src.not_found;
@@ -289,6 +290,7 @@ hb_buffer_t::reset ()
   unicode = hb_unicode_funcs_reference (hb_unicode_funcs_get_default ());
   flags = HB_BUFFER_FLAG_DEFAULT;
   cluster_level = HB_BUFFER_CLUSTER_LEVEL_DEFAULT;
+  unsafe_to_concat_mode = HB_BUFFER_UNSAFE_TO_CONCAT_MODE_DEFAULT;
   replacement = HB_BUFFER_REPLACEMENT_CODEPOINT_DEFAULT;
   invisible = 0;
   not_found = 0;
@@ -768,6 +770,7 @@ DEFINE_NULL_INSTANCE (hb_buffer_t) =
   const_cast<hb_unicode_funcs_t *> (&_hb_Null_hb_unicode_funcs_t),
   HB_BUFFER_FLAG_DEFAULT,
   HB_BUFFER_CLUSTER_LEVEL_DEFAULT,
+  HB_BUFFER_UNSAFE_TO_CONCAT_MODE_DEFAULT,
   HB_BUFFER_REPLACEMENT_CODEPOINT_DEFAULT,
   0, /* invisible */
   0, /* not_found */
@@ -1274,6 +1277,44 @@ hb_buffer_flags_t
 hb_buffer_get_flags (const hb_buffer_t *buffer)
 {
   return buffer->flags;
+}
+
+/**
+ * hb_buffer_set_unsafe_to_concat_mode:
+ * @buffer: An #hb_buffer_t
+ * @mode: The unsafe-to-concat mode
+ *
+ * Selects the guarantee provided by #HB_GLYPH_FLAG_UNSAFE_TO_CONCAT.
+ * This does not enable flag production or change existing buffer contents.
+ *
+ * XSince: REPLACEME
+ **/
+void
+hb_buffer_set_unsafe_to_concat_mode (hb_buffer_t *buffer,
+                                    hb_buffer_unsafe_to_concat_mode_t mode)
+{
+  if (unlikely (hb_object_is_immutable (buffer)))
+    return;
+  if (mode != HB_BUFFER_UNSAFE_TO_CONCAT_MODE_DEFAULT &&
+      mode != HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLAP)
+    return;
+  buffer->unsafe_to_concat_mode = mode;
+}
+
+/**
+ * hb_buffer_get_unsafe_to_concat_mode:
+ * @buffer: An #hb_buffer_t
+ *
+ * Returns the selected unsafe-to-concat mode.
+ *
+ * Return value: The unsafe-to-concat mode
+ *
+ * XSince: REPLACEME
+ **/
+hb_buffer_unsafe_to_concat_mode_t
+hb_buffer_get_unsafe_to_concat_mode (const hb_buffer_t *buffer)
+{
+  return buffer->unsafe_to_concat_mode;
 }
 
 /**

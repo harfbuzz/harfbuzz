@@ -203,7 +203,7 @@ struct PairSet : ValueBase
 
       if (applied_first || applied_second)
         buffer->unsafe_to_break (buffer->idx, pos + 1);
-      else
+      else if (!buffer->concat_overlap ())
         /* Even a zero-valued pair record is a concat hazard. */
         buffer->unsafe_to_concat (buffer->idx, pos + 1);
 
@@ -218,7 +218,7 @@ struct PairSet : ValueBase
       buffer->idx = pos;
       return_trace (true);
     }
-    buffer->unsafe_to_concat (buffer->idx, pos + 1);
+    buffer->unsafe_to_concat_on_failure (buffer->idx, buffer->concat_failure_end (pos));
     return_trace (false);
   }
 
