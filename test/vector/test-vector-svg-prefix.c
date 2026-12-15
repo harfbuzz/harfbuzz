@@ -24,12 +24,15 @@
 
 /* The SVG id prefix goes into id="..." and url(#...), where there is
  * no escaping, so a prefix holding a quote would close the attribute
- * and the rest of it would be read as markup. */
+ * and the rest of it would be read as markup.  The setter encodes the
+ * prefix to the characters an XML name can hold, reversibly, so that
+ * two prefixes that differ still name different ids. */
 
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
 #include <assert.h>
+#include <stdio.h>
 #include <string.h>
 
 #include <hb.h>
@@ -68,23 +71,75 @@ render (const char *prefix, const char *stored)
   return blob;
 }
 
+/* The clipPath is defined under the stored prefix and referred to by
+ * the same string, so the definition and the reference still match. */
+static void
+check_ids (const char *prefix, const char *stored)
+{
+  char def[256], ref[256];
+  assert (strlen (stored) < 200);
+  snprintf (def, sizeof def, "<clipPath id=\"%sc0\">", stored);
+  snprintf (ref, sizeof ref, "clip-path=\"url(#%sc0)\"", stored);
+
+  unsigned len;
+  hb_blob_t *blob = render (prefix, stored);
+  const char *data = hb_blob_get_data (blob, &len);
+  assert (find (data, len, def));
+  assert (find (data, len, ref));
+  hb_blob_destroy (blob);
+}
+
+static const char *
+store (hb_vector_paint_t *paint, const char *prefix)
+{
+  hb_vector_paint_set_svg_prefix (paint, prefix);
+  return hb_vector_paint_get_svg_prefix (paint);
+}
+
 int
 main (void)
 {
   unsigned len;
   const char *data;
 
-  /* A prefix of the characters an id is made of is kept as it is. */
-  hb_blob_t *plain = render ("glyph-1_", "glyph-1_");
-  data = hb_blob_get_data (plain, &len);
-  assert (find (data, len, "<clipPath id=\"glyph-1_c0\">"));
-  assert (find (data, len, "clip-path=\"url(#glyph-1_c0)\""));
-  hb_blob_destroy (plain);
+  /* The characters an XML name can hold are kept; everything else,
+   * `_` included, becomes `_` and two uppercase hex digits.  A `.`,
+   * `-` or digit cannot start a name, so in the first position it is
+   * encoded too. */
+  check_ids ("glyph.1-", "glyph.1-");
+  check_ids ("glyph:1-", "glyph:1-");
+  check_ids ("glyph_1-", "glyph_5F1-");
+  check_ids ("a b", "a_20b");
+  check_ids ("a_20b", "a_5F20b");
+  check_ids (".notdef", "_2Enotdef");
+  check_ids ("123-", "_3123-");
 
-  hb_blob_t *blob = render ("x\" onload=\"alert(1)", "x__onload__alert_1_");
+  /* Encoding `_` as well keeps the encoding injective, so prefixes
+   * that differ do not collapse onto one set of ids. */
+  {
+    hb_vector_paint_t *paint = hb_vector_paint_create_or_fail (HB_VECTOR_FORMAT_SVG);
+    assert (paint);
+    char a[64], b[64];
+    snprintf (a, sizeof a, "%s", store (paint, "glyph.1-"));
+    snprintf (b, sizeof b, "%s", store (paint, "glyph:1-"));
+    assert (strcmp (a, b));
+    snprintf (a, sizeof a, "%s", store (paint, "glyph_1-"));
+    assert (strcmp (a, b));
+    snprintf (b, sizeof b, "%s", store (paint, "glyph.1-"));
+    assert (strcmp (a, b));
+    /* `a_20b` and `a b` would be one string without the escape. */
+    snprintf (a, sizeof a, "%s", store (paint, "a b"));
+    snprintf (b, sizeof b, "%s", store (paint, "a_20b"));
+    assert (strcmp (a, b));
+    hb_vector_paint_destroy (paint);
+  }
+
+  /* A prefix that closes the attribute no longer reaches the output. */
+  hb_blob_t *blob = render ("x\" onload=\"alert(1)",
+			    "x_22_20onload_3D_22alert_281_29");
   data = hb_blob_get_data (blob, &len);
-  assert (find (data, len, "<clipPath id=\"x__onload__alert_1_c0\">"));
-  assert (find (data, len, "clip-path=\"url(#x__onload__alert_1_c0)\""));
+  assert (find (data, len, "<clipPath id=\"x_22_20onload_3D_22alert_281_29c0\">"));
+  assert (find (data, len, "clip-path=\"url(#x_22_20onload_3D_22alert_281_29c0)\""));
   assert (!find (data, len, "onload="));
   assert (!find (data, len, "x\" "));
   hb_blob_destroy (blob);
