@@ -151,7 +151,7 @@ struct Ligature
                               &match_end,
                               &total_component_count)))
     {
-      c->buffer->unsafe_to_concat (c->buffer->idx, match_end);
+      c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, match_end);
       return_trace (false);
     }
 

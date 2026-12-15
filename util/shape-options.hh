@@ -61,6 +61,7 @@ struct shape_options_t
     hb_buffer_set_not_found_glyph (buffer, not_found_glyph);
     hb_buffer_set_not_found_variation_selector_glyph (buffer, not_found_variation_selector_glyph);
     hb_buffer_set_cluster_level (buffer, cluster_level);
+    hb_buffer_set_unsafe_to_concat_mode (buffer, (hb_buffer_unsafe_to_concat_mode_t) unsafe_to_concat_mode);
     hb_buffer_guess_segment_properties (buffer);
   }
 
@@ -257,6 +258,7 @@ struct shape_options_t
   bool scale_advances = true;
   hb_bool_t verify = false;
   hb_bool_t unsafe_to_concat = false;
+  int unsafe_to_concat_mode = HB_BUFFER_UNSAFE_TO_CONCAT_MODE_DEFAULT;
   hb_bool_t safe_to_insert_tatweel = false;
 };
 
@@ -423,6 +425,8 @@ shape_options_t::add_options (option_parser_t *parser)
     {"utf8-clusters",	0, 0, G_OPTION_ARG_NONE,	&this->utf8_clusters,		"Use UTF8 byte indices, not char indices",	nullptr},
     {"cluster-level",	0, 0, G_OPTION_ARG_INT,		&this->cluster_level,		"Cluster merging level (default: 0)",	"0/1/2/3"},
     {"normalize-glyphs",0, 0, G_OPTION_ARG_NONE,	&this->normalize_glyphs,	"Rearrange glyph clusters in nominal order",	nullptr},
+    {"unsafe-to-concat-mode",0, 0, G_OPTION_ARG_INT, &this->unsafe_to_concat_mode,
+     "Unsafe-to-concat guarantee: 0=default, 1=overlap", "0/1"},
     {"unsafe-to-concat",0, 0, G_OPTION_ARG_NONE,	&this->unsafe_to_concat,	"Produce unsafe-to-concat glyph flag",	nullptr},
     {"safe-to-insert-tatweel",0, 0, G_OPTION_ARG_NONE,	&this->safe_to_insert_tatweel,	"Produce safe-to-insert-tatweel glyph flag",	nullptr},
     {"glyphs",		0, 0, G_OPTION_ARG_NONE,	&this->glyphs,			"Interpret input as glyph string",	nullptr},

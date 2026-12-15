@@ -196,6 +196,122 @@ buffer_verify_unsafe_to_break (hb_buffer_t  *buffer,
   return ret;
 }
 
+/* Exercise the overlap contract by changing a character outside an unchanged
+ * segment, reshaping through that segment, and reusing the opposite side.
+ * Bound the number of probes: verification must also work on large buffers. */
+static bool
+buffer_verify_unsafe_to_concat_overlap (hb_buffer_t *buffer,
+                                       hb_buffer_t *text_buffer,
+                                       hb_font_t *font,
+                                       const hb_feature_t *features,
+                                       unsigned num_features,
+                                       const char * const *shapers)
+{
+  if (!HB_BUFFER_CLUSTER_LEVEL_IS_MONOTONE (buffer->cluster_level))
+    return true;
+
+  hb_vector_t<unsigned> boundaries;
+  auto clear = [] (hb_buffer_t *b, unsigned cluster)
+  {
+    bool found = false;
+    for (unsigned i = 0; i < b->len; i++)
+      if (b->info[i].cluster == cluster)
+      {
+        found = true;
+        if (b->info[i].mask & HB_GLYPH_FLAG_UNSAFE_TO_CONCAT)
+          return false;
+      }
+    return found;
+  };
+  bool forward = HB_DIRECTION_IS_FORWARD (buffer->props.direction);
+  for (unsigned j = 0; j < buffer->len;)
+  {
+    unsigned i = forward ? j : buffer->len - 1 - j;
+    unsigned cluster = buffer->info[i].cluster;
+    bool unsafe = false;
+    do
+    {
+      unsafe |= bool (buffer->info[i].mask & HB_GLYPH_FLAG_UNSAFE_TO_CONCAT);
+      j++;
+      if (j == buffer->len) break;
+      i = forward ? j : buffer->len - 1 - j;
+    } while (buffer->info[i].cluster == cluster);
+    if (!unsafe) boundaries.push (cluster);
+  }
+  if (boundaries.in_error ()) return false;
+
+  unsigned probes = 0;
+  for (unsigned n = 1; n < boundaries.length && probes < 16; n++)
+  {
+    unsigned start = boundaries[n - 1], end = boundaries[n];
+    unsigned text_start = 0, text_end = 0;
+    while (text_start < text_buffer->len && text_buffer->info[text_start].cluster < start)
+      text_start++;
+    while (text_end < text_buffer->len && text_buffer->info[text_end].cluster < end)
+      text_end++;
+    if (text_start == text_end) continue;
+    for (unsigned side = 0; side < 2; side++)
+    {
+      bool prefix = side == 0;
+      if (prefix ? !text_start : text_end == text_buffer->len) continue;
+      unsigned changed = prefix ? text_start - 1 : text_end;
+      hb_codepoint_t replacement = text_buffer->info[prefix ? text_buffer->len - 1 : 0].codepoint;
+      if (replacement == text_buffer->info[changed].codepoint) continue;
+      probes++;
+
+      hb_unique_ptr_t<hb_buffer_t> partial (hb_buffer_create_similar (buffer));
+      hb_unique_ptr_t<hb_buffer_t> whole (hb_buffer_create_similar (buffer));
+      hb_unique_ptr_t<hb_buffer_t> reconstruction (hb_buffer_create_similar (buffer));
+      for (hb_buffer_t *b : {partial.get (), whole.get (), reconstruction.get ()})
+      {
+        hb_buffer_set_flags (b, hb_buffer_flags_t (b->flags & ~HB_BUFFER_FLAG_VERIFY));
+        hb_buffer_set_segment_properties (b, &buffer->props);
+      }
+      for (unsigned i = 0; i < text_buffer->len; i++)
+      {
+        hb_codepoint_t u = i == changed ? replacement : text_buffer->info[i].codepoint;
+        unsigned cluster = text_buffer->info[i].cluster;
+        hb_buffer_add (whole, u, cluster);
+        if (prefix ? i < text_end : i >= text_start)
+          hb_buffer_add (partial, u, cluster);
+      }
+      hb_buffer_set_content_type (partial, HB_BUFFER_CONTENT_TYPE_UNICODE);
+      hb_buffer_set_content_type (whole, HB_BUFFER_CONTENT_TYPE_UNICODE);
+      if (!hb_shape_full (font, partial, features, num_features, shapers) ||
+          !hb_shape_full (font, whole, features, num_features, shapers))
+        return false;
+      if (!clear (partial, prefix ? start : end)) continue;
+
+      unsigned cut = prefix ? end : start;
+      unsigned glyph_cut = 0;
+      while (glyph_cut < buffer->len &&
+             (forward ? buffer->info[glyph_cut].cluster < cut : buffer->info[glyph_cut].cluster >= cut))
+        glyph_cut++;
+      bool partial_first = prefix == forward;
+      if (partial_first)
+      {
+        hb_buffer_append (reconstruction, partial, 0, -1);
+        hb_buffer_append (reconstruction, buffer, glyph_cut, -1);
+      }
+      else
+      {
+        hb_buffer_append (reconstruction, buffer, 0, glyph_cut);
+        hb_buffer_append (reconstruction, partial, 0, -1);
+      }
+      if (!partial->successful || !whole->successful || !reconstruction->successful)
+        return false;
+      if (hb_buffer_diff (reconstruction, whole, (hb_codepoint_t) -1, 0) &
+          ~HB_BUFFER_DIFF_FLAG_GLYPH_FLAGS_MISMATCH)
+      {
+        buffer_verify_error (buffer, font, BUFFER_VERIFY_ERROR "unsafe-to-concat overlap test failed at %u..%u (%s).",
+                             start, end, prefix ? "prefix" : "suffix");
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 static bool
 buffer_verify_unsafe_to_concat (hb_buffer_t        *buffer,
 				hb_buffer_t        *text_buffer,
@@ -204,6 +320,10 @@ buffer_verify_unsafe_to_concat (hb_buffer_t        *buffer,
 				unsigned int        num_features,
 				const char * const *shapers)
 {
+  if (buffer->concat_overlap ())
+    return buffer_verify_unsafe_to_concat_overlap (buffer, text_buffer, font,
+                                                   features, num_features, shapers);
+
   if (!HB_BUFFER_CLUSTER_LEVEL_IS_MONOTONE (buffer->cluster_level))
   {
     /* Cannot perform this check without monotone clusters. */

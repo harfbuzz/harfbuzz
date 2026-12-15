@@ -124,7 +124,7 @@ struct LigatureSet
     if (likely (matched))
     {
       second = c->buffer->info[skippy_iter.idx].codepoint;
-      unsafe_to = skippy_iter.idx + 1;
+      unsafe_to = c->buffer->concat_failure_end (skippy_iter.idx);
 
       if (skippy_iter.may_skip (c->buffer->info[skippy_iter.idx]))
       {
@@ -138,7 +138,7 @@ struct LigatureSet
 
     if (seconds && !seconds->may_have (second))
     {
-      c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to);
+      c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, unsafe_to);
       return_trace (false);
     }
     bool unsafe_to_concat = false;
@@ -150,7 +150,7 @@ struct LigatureSet
       {
 	/* Flag for the ligatures that failed first, as applying moves idx. */
 	if (unsafe_to_concat)
-	  c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to);
+	  c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, unsafe_to);
 	if (lig.apply (c))
 	  return_trace (true);
       }
@@ -158,7 +158,7 @@ struct LigatureSet
         unsafe_to_concat = true;
     }
     if (likely (unsafe_to_concat))
-      c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to);
+      c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, unsafe_to);
 
     return_trace (false);
   }
