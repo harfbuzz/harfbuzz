@@ -245,7 +245,7 @@ struct PairPosFormat2_4 : ValueBase
     unsigned unsafe_to;
     if (unlikely (!skippy_iter.next (&unsafe_to)))
     {
-      buffer->unsafe_to_concat (buffer->idx, unsafe_to);
+      buffer->unsafe_to_concat_on_failure (buffer->idx, unsafe_to);
       return_trace (false);
     }
 
@@ -258,7 +258,7 @@ struct PairPosFormat2_4 : ValueBase
 #endif
     if (unlikely (klass1 >= class1Count || klass2 >= class2Count))
     {
-      buffer->unsafe_to_concat (buffer->idx, skippy_iter.idx + 1);
+      buffer->unsafe_to_concat_on_failure (buffer->idx, buffer->concat_failure_end (skippy_iter.idx));
       return_trace (false);
     }
 
@@ -362,7 +362,8 @@ struct PairPosFormat2_4 : ValueBase
       buffer->unsafe_to_break (buffer->idx, skippy_iter.idx + 1);
     else
     boring:
-      buffer->unsafe_to_concat (buffer->idx, skippy_iter.idx + 1);
+      if (!buffer->concat_overlap ())
+        buffer->unsafe_to_concat (buffer->idx, skippy_iter.idx + 1);
 
     if (len2)
     {
