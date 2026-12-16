@@ -144,3 +144,11 @@ test_vector_svg_clip = executable('test-vector-svg-clip', 'test-vector-svg-clip.
 test('svg-clip', test_vector_svg_clip,
   suite: 'vector',
 )
+
+test_vector_svg_prefix = executable('test-vector-svg-prefix', 'test-vector-svg-prefix.c',
+  dependencies: [libharfbuzz_vector_dep],
+)
+
+test('svg-prefix', test_vector_svg_prefix,
+  suite: 'vector',
+)

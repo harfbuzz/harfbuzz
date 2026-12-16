@@ -636,6 +636,19 @@ hb_vector_paint_glyph (hb_vector_paint_t *paint,
  * short IDs hb-vector uses for clipPaths, gradients, and use-refs
  * don't collide in the DOM.
  *
+ * The prefix is written into `id` attributes and `url(#...)`
+ * references, where nothing can be escaped, so it is encoded to the
+ * characters an XML name can hold before it is stored.  `A-Z`,
+ * `a-z`, `0-9`, `.`, `-` and `:` are kept; every other byte, `_`
+ * included, is written as `_` followed by two uppercase hex digits.
+ * `_` itself always becomes `_5F`, so the encoding stays injective
+ * and two prefixes that differ still differ once encoded.  A `.`,
+ * `-` or digit in the first position is encoded as well, since an
+ * XML name cannot start with one.  So `glyph.1-` is stored as it
+ * is, `glyph_1-` as `glyph_5F1-`, `a b` as `a_20b` and `.notdef` as
+ * `_2Enotdef`.  hb_vector_paint_get_svg_prefix() returns the encoded
+ * form, which is what the output carries.
+ *
  * No effect on PDF output.
  *
  * Since: 14.2.0
@@ -650,13 +663,38 @@ hb_vector_paint_set_svg_prefix (hb_vector_paint_t *paint,
   if (prefix && *prefix)
   {
     unsigned len = strlen (prefix);
-    char *copy = (char *) hb_malloc (len + 1);
+    /* Every byte takes at most three bytes once encoded. */
+    if (unlikely (len > (UINT_MAX - 1) / 3))
+    {
+      hb_free (old);
+      return;
+    }
+    char *copy = (char *) hb_malloc (len * 3 + 1);
     if (likely (copy))
     {
-      hb_memcpy (copy, prefix, len);
-      copy[len] = '\0';
+      static const char hexdigits[] = "0123456789ABCDEF";
+      char *p = copy;
+      for (unsigned i = 0; i < len; i++)
+      {
+	unsigned char c = (unsigned char) prefix[i];
+	bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+	/* `_` is the escape marker, so it is never kept as it is, and a
+	 * name character that cannot start a name is kept only past the
+	 * first position. */
+	bool keep = letter || c == ':' ||
+		    (i && ((c >= '0' && c <= '9') || c == '.' || c == '-'));
+	if (keep)
+	  *p++ = (char) c;
+	else
+	{
+	  *p++ = '_';
+	  *p++ = hexdigits[c >> 4];
+	  *p++ = hexdigits[c & 0xF];
+	}
+      }
+      *p = '\0';
       paint->id_prefix = copy;
-      paint->id_prefix_length = len;
+      paint->id_prefix_length = (unsigned) (p - copy);
     }
   }
   hb_free (old);
@@ -666,10 +704,11 @@ hb_vector_paint_set_svg_prefix (hb_vector_paint_t *paint,
  * hb_vector_paint_get_svg_prefix:
  * @paint: a paint context.
  *
- * Returns the SVG id prefix previously set on @paint, or `""` if
- * none was set.  The pointer remains valid until the next call to
- * hb_vector_paint_set_svg_prefix() or hb_vector_paint_reset() on the
- * same context.
+ * Returns the SVG id prefix previously set on @paint, in the
+ * encoded form hb_vector_paint_set_svg_prefix() stored it in, or
+ * `""` if none was set.  The pointer remains valid until the next
+ * call to hb_vector_paint_set_svg_prefix() or
+ * hb_vector_paint_reset() on the same context.
  *
  * Return value: the SVG id prefix.
  *
