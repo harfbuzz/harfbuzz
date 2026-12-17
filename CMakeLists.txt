@@ -1293,7 +1293,7 @@ if (NOT SKIP_INSTALL_LIBRARIES AND NOT SKIP_INSTALL_ALL)
   endif ()
   if (HB_HAVE_GOBJECT)
     install(TARGETS harfbuzz-gobject
-      EXPORT harfbuzz-gobject
+      EXPORT harfbuzzTargets
       ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
       LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
       RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
@@ -1331,6 +1331,7 @@ if (NOT SKIP_INSTALL_LIBRARIES AND NOT SKIP_INSTALL_ALL)
   configure_file(src/harfbuzz-config-version.cmake.in harfbuzzConfigVersion.cmake @ONLY)
   install(FILES "${CMAKE_CURRENT_BINARY_DIR}/harfbuzzConfig.cmake"
                 "${CMAKE_CURRENT_BINARY_DIR}/harfbuzzConfigVersion.cmake"
+                src/harfbuzz-config-helpers.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/harfbuzz
   )
   install(EXPORT harfbuzzTargets

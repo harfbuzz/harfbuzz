@@ -53,6 +53,30 @@ or via the Visual Studio installer when building with MSVC, using meson.
 
 Our CI configurations are also a good source of learning how to build HarfBuzz.
 
+## Using an installed HarfBuzz from CMake
+
+Both Meson and CMake install a CMake package. To link the rasterizer and
+the core library it depends on, use
+
+```cmake
+find_package(harfbuzz CONFIG REQUIRED)
+target_link_libraries(myapp PRIVATE harfbuzz::raster)
+```
+
+The core target is `harfbuzz::harfbuzz`. Each separately installed library
+provides a target named `harfbuzz::cairo`, `harfbuzz::gobject`, `harfbuzz::gpu`,
+`harfbuzz::icu`, `harfbuzz::raster`, `harfbuzz::subset`, or `harfbuzz::vector`.
+The longer names such as `harfbuzz::harfbuzz-raster` also work.
+
+For older installations that lack a CMake target, use the library's
+pkg-config file instead.
+
+```cmake
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(HB REQUIRED IMPORTED_TARGET harfbuzz-raster)
+target_link_libraries(myapp PRIVATE PkgConfig::HB)
+```
+
 ## Building without a build system
 
 There is also amalgamated source provided with HarfBuzz which reduces whole process

@@ -1224,7 +1224,17 @@ cmake_config.set('PACKAGE_CMAKE_INSTALL_LIBDIR', '${PACKAGE_PREFIX_DIR}/@0@'.for
 cmake_config.set('PACKAGE_CMAKE_INSTALL_BINDIR', '${PACKAGE_PREFIX_DIR}/@0@'.format(cmake_install_bindir))
 cmake_config.set('PACKAGE_INCLUDE_INSTALL_DIR', '${PACKAGE_PREFIX_DIR}/@0@/@1@'.format(cmake_install_includedir, meson.project_name()))
 cmake_config.set('HARFBUZZ_VERSION', meson.project_version())
-cmake_config.set('HB_HAVE_GOBJECT', have_gobject ? 'YES' : 'NO')
+
+cmake_components = []
+foreach component : ['cairo', 'gobject', 'gpu', 'icu', 'raster', 'subset', 'vector']
+  if component == 'icu' and have_icu_builtin
+    continue
+  endif
+  if conf.get('HAVE_' + component.to_upper(), 0) == 1
+    cmake_components += [component]
+  endif
+endforeach
+cmake_config.set('HB_COMPONENTS', ' '.join(cmake_components))
 cmake_config.set('HB_LIBRARY_TYPE', get_option('default_library') == 'static' ? 'STATIC' : 'SHARED')
 cmake_config.set('HB_HAS_IMPORT_LIBRARY', 'NO')
 cmake_config.set('HB_IMPLIB_PREFIX', '')
@@ -1260,6 +1270,7 @@ else
   cmake_config.set('HB_LIB_SUFFIX', '${CMAKE_SHARED_LIBRARY_SUFFIX}.@0@'.format(version))
 endif
 
+install_data('harfbuzz-config-helpers.cmake', install_dir: cmake_config_dir)
 configure_file(input: 'harfbuzz-config.cmake.in',
   output: 'harfbuzz-config.cmake',
   configuration: cmake_config,

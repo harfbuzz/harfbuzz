@@ -4,40 +4,31 @@ set_and_check(HARFBUZZ_INCLUDE_DIR "@PACKAGE_INCLUDE_INSTALL_DIR@")
 
 set(HARFBUZZ_VERSION "@HARFBUZZ_VERSION@")
 
-function(_harfbuzz_set_imported_library target library_name)
+include("${CMAKE_CURRENT_LIST_DIR}/harfbuzz-config-helpers.cmake")
+
+function(_harfbuzz_add_library target library_name)
+  if (TARGET "${target}")
+    return()
+  endif ()
+  add_library("${target}" @HB_LIBRARY_TYPE@ IMPORTED)
   set_target_properties("${target}" PROPERTIES
+    INTERFACE_INCLUDE_DIRECTORIES "@PACKAGE_INCLUDE_INSTALL_DIR@"
     IMPORTED_LOCATION "@HB_LIB_DIR@/@HB_LIB_PREFIX@${library_name}@HB_LIB_SUFFIX@")
   if (@HB_HAS_IMPORT_LIBRARY@)
     set_target_properties("${target}" PROPERTIES
       IMPORTED_IMPLIB "@PACKAGE_CMAKE_INSTALL_LIBDIR@/@HB_IMPLIB_PREFIX@${library_name}@HB_IMPLIB_SUFFIX@")
   endif ()
+  if (NOT library_name STREQUAL "harfbuzz")
+    set_target_properties("${target}" PROPERTIES INTERFACE_LINK_LIBRARIES harfbuzz::harfbuzz)
+    _harfbuzz_add_alias("harfbuzz::${library_name}" "${target}")
+  endif ()
 endfunction()
 
-# Add the libraries.
-add_library(harfbuzz::harfbuzz @HB_LIBRARY_TYPE@ IMPORTED)
-set_target_properties(harfbuzz::harfbuzz PROPERTIES
-  INTERFACE_INCLUDE_DIRECTORIES "@PACKAGE_INCLUDE_INSTALL_DIR@")
-_harfbuzz_set_imported_library(harfbuzz::harfbuzz harfbuzz)
-
-add_library(harfbuzz::icu @HB_LIBRARY_TYPE@ IMPORTED)
-set_target_properties(harfbuzz::icu PROPERTIES
-  INTERFACE_INCLUDE_DIRECTORIES "@PACKAGE_INCLUDE_INSTALL_DIR@"
-  INTERFACE_LINK_LIBRARIES "harfbuzz::harfbuzz")
-_harfbuzz_set_imported_library(harfbuzz::icu harfbuzz-icu)
-
-add_library(harfbuzz::subset @HB_LIBRARY_TYPE@ IMPORTED)
-set_target_properties(harfbuzz::subset PROPERTIES
-  INTERFACE_INCLUDE_DIRECTORIES "@PACKAGE_INCLUDE_INSTALL_DIR@"
-  INTERFACE_LINK_LIBRARIES "harfbuzz::harfbuzz")
-_harfbuzz_set_imported_library(harfbuzz::subset harfbuzz-subset)
-
-# Only add the gobject library if it was built.
-if (@HB_HAVE_GOBJECT@)
-  add_library(harfbuzz::gobject @HB_LIBRARY_TYPE@ IMPORTED)
-  set_target_properties(harfbuzz::gobject PROPERTIES
-    INTERFACE_INCLUDE_DIRECTORIES "@PACKAGE_INCLUDE_INSTALL_DIR@"
-    INTERFACE_LINK_LIBRARIES "harfbuzz::harfbuzz")
-  _harfbuzz_set_imported_library(harfbuzz::gobject harfbuzz-gobject)
-endif ()
+_harfbuzz_add_library(harfbuzz::harfbuzz harfbuzz)
+foreach (_hb_component IN ITEMS @HB_COMPONENTS@)
+  _harfbuzz_add_library(harfbuzz::${_hb_component} harfbuzz-${_hb_component})
+  set(harfbuzz_${_hb_component}_FOUND TRUE)
+endforeach ()
+unset(_hb_component)
 
 check_required_components(harfbuzz)
