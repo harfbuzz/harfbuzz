@@ -18,6 +18,9 @@ endif ()
 include("${CMAKE_CURRENT_LIST_DIR}/harfbuzzTargets.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/harfbuzz-config-helpers.cmake")
 
+_harfbuzz_link_pkg_config(harfbuzz::harfbuzz-cairo cairo)
+_harfbuzz_link_pkg_config(harfbuzz::harfbuzz-gobject gobject-2.0)
+
 # The target names that a Meson build installs.
 foreach (_hb_component IN ITEMS cairo gobject gpu icu raster subset vector)
   if (TARGET harfbuzz::harfbuzz-${_hb_component})

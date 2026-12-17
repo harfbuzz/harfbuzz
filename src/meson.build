@@ -1235,12 +1235,30 @@ foreach component : ['cairo', 'gobject', 'gpu', 'icu', 'raster', 'subset', 'vect
   endif
 endforeach
 cmake_config.set('HB_COMPONENTS', ' '.join(cmake_components))
-cmake_config.set('HB_LIBRARY_TYPE', get_option('default_library') == 'static' ? 'STATIC' : 'SHARED')
+
+cmake_static = get_option('default_library') == 'static'
+cmake_core_deps = []
+if have_icu and have_icu_builtin
+  cmake_core_deps += ['icu-uc']
+endif
+if cmake_static
+  foreach module, dep : {'freetype2': freetype_dep, 'glib-2.0': glib_dep, 'graphite2': graphite2_dep}
+    if dep.found()
+      cmake_core_deps += [module]
+    endif
+  endforeach
+endif
+cmake_config.set('HB_CORE_DEPS', ' '.join(cmake_core_deps))
+cmake_config.set('HB_RASTER_DEPS', cmake_static and png_dep.found() ? 'libpng' : '')
+cmake_config.set('HB_VECTOR_DEPS', cmake_static and zlib_dep.found() ? 'zlib' : '')
+cmake_config.set('HB_LINK_LIBM', cmake_static and m_dep.found() and not cpp_is_microsoft_compiler ? 'YES' : 'NO')
+
+cmake_config.set('HB_LIBRARY_TYPE', cmake_static ? 'STATIC' : 'SHARED')
 cmake_config.set('HB_HAS_IMPORT_LIBRARY', 'NO')
 cmake_config.set('HB_IMPLIB_PREFIX', '')
 cmake_config.set('HB_IMPLIB_SUFFIX', '')
 
-if get_option('default_library') == 'static'
+if cmake_static
   cmake_config.set('HB_LIB_DIR', '${PACKAGE_PREFIX_DIR}/@0@'.format(cmake_install_libdir))
   cmake_config.set('HB_LIB_PREFIX', '${CMAKE_STATIC_LIBRARY_PREFIX}')
   cmake_config.set('HB_LIB_SUFFIX', '${CMAKE_STATIC_LIBRARY_SUFFIX}')

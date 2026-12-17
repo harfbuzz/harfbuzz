@@ -68,6 +68,10 @@ provides a target named `harfbuzz::cairo`, `harfbuzz::gobject`, `harfbuzz::gpu`,
 `harfbuzz::icu`, `harfbuzz::raster`, `harfbuzz::subset`, or `harfbuzz::vector`.
 The longer names such as `harfbuzz::harfbuzz-raster` also work.
 
+The package uses pkg-config when available to locate dependencies such as
+Cairo and GObject. Without it, you may need to supply their include paths
+and link libraries yourself, especially for static builds.
+
 For older installations that lack a CMake target, use the library's
 pkg-config file instead.
 
