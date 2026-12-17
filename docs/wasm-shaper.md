@@ -349,10 +349,10 @@ typedef struct
   char* data;
 } blob_t;
 
-uint32 font_get_face(blob_t* blob)
+uint32 face_create(blob_t* blob, uint32 index)
 ```
 
-Creates a new *face token* from the given binary data.
+Creates a new _face token_ from the given binary data. `index` is the face's index within a collection (TTC, DFont), counted from 0; it is ignored if the data is a single font.
 
 * `face_copy_table`
 
