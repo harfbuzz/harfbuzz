@@ -1376,6 +1376,85 @@ test_depend_gsub_context_class0 (void)
   hb_set_destroy (ctx);
 }
 
+/* ContextSubst Format 2 class-glyph cache must separate seqIndex == 0
+ * (Coverage-restricted parent_active_glyphs) from seqIndex > 0 (c->glyphs):
+ *   1. gsub_context_class_cache_sameclass.ttf and
+ *      gsub_context_class_cache_swapped.ttf differ only in rule order; neither
+ *      may leak b(2) -> b.alt(5) past Coverage:{d}, and both must produce the
+ *      exact same dependency graph and closure.
+ *   2. gsub_context_class_cache_swapped_soundness.ttf runs the seqIndex == 0
+ *      class-0 rule before a seqIndex == 1 class-0 rule that maps b(2)->b.alt(5);
+ *      both depend extraction and closure must retain b(2) -> b.alt(5). */
+static void
+test_depend_context_class_cache (void)
+{
+  hb_tag_t calt = HB_TAG ('c','a','l','t');
+  hb_set_t *ctx = hb_set_create ();
+  hb_set_t *lookups = hb_set_create ();
+  hb_set_t *glyphs = hb_set_create ();
+  hb_set_add (lookups, 1);
+
+  {
+    const char *fonts[2] = {
+      "fonts/gsub_context_class_cache_sameclass.ttf",
+      "fonts/gsub_context_class_cache_swapped.ttf",
+    };
+
+    for (unsigned i = 0; i < 2; i++)
+    {
+      hb_face_t *face = hb_test_open_font_file (fonts[i]);
+      hb_subset_depend_t *depend = hb_subset_depend_from_face_or_fail (face);
+      g_assert_nonnull (depend);
+
+      /* Coverage is {d(4)}, so b(2) must never get a b -> b.alt edge. */
+      g_assert_cmpuint (hb_subset_depend_lookup_glyph (depend, 0, 0, NULL, NULL), ==, 0);
+      g_assert_cmpuint (hb_subset_depend_lookup_glyph (depend, 1, 0, NULL, NULL), ==, 0);
+      g_assert_cmpuint (hb_subset_depend_lookup_glyph (depend, 2, 0, NULL, NULL), ==, 0);
+      g_assert_cmpuint (hb_subset_depend_lookup_glyph (depend, 3, 0, NULL, NULL), ==, 0);
+      g_assert_cmpuint (hb_subset_depend_lookup_glyph (depend, 5, 0, NULL, NULL), ==, 0);
+      g_assert_false (find_dependency (depend, 2, 5, HB_OT_TAG_GSUB, &calt, NULL));
+
+      /* d(4) -> c(3) has two contextual edges (from [0,0] and [0,1]) in both rule orders. */
+      g_assert_cmpuint (hb_subset_depend_lookup_glyph (depend, 4, 0, NULL, NULL), ==, 2);
+      g_assert_true (find_dependency (depend, 4, 3, HB_OT_TAG_GSUB, &calt, NULL));
+
+      /* Closure on {a(1), b(2), c(3), d(4)} must not retain b.alt(5). */
+      hb_set_clear (glyphs);
+      hb_set_add_range (glyphs, 1, 4);
+      hb_ot_layout_lookups_substitute_closure (face, lookups, glyphs);
+      g_assert_false (hb_set_has (glyphs, 5));
+
+      hb_subset_depend_destroy (depend);
+      hb_face_destroy (face);
+    }
+  }
+
+  {
+    hb_face_t *face = hb_test_open_font_file ("fonts/gsub_context_class_cache_swapped_soundness.ttf");
+    hb_subset_depend_t *depend = hb_subset_depend_from_face_or_fail (face);
+    g_assert_nonnull (depend);
+
+    /* seqIndex == 1 rule on class 0 must still see b(2) even after seqIndex == 0
+     * cached Coverage:{d(4)} for class 0. */
+    g_assert_true (collect_edge_context_glyphs (depend, 2, 5, calt, ctx));
+    g_assert_cmpuint (hb_set_get_population (ctx), ==, 1);
+    g_assert_true (hb_set_has (ctx, 4));
+    g_assert_true (find_dependency (depend, 4, 3, HB_OT_TAG_GSUB, &calt, NULL));
+
+    hb_set_clear (glyphs);
+    hb_set_add_range (glyphs, 1, 4);
+    hb_ot_layout_lookups_substitute_closure (face, lookups, glyphs);
+    g_assert_true (hb_set_has (glyphs, 5));
+
+    hb_subset_depend_destroy (depend);
+    hb_face_destroy (face);
+  }
+
+  hb_set_destroy (glyphs);
+  hb_set_destroy (lookups);
+  hb_set_destroy (ctx);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -1395,6 +1474,7 @@ main (int argc, char **argv)
   hb_test_add (test_depend_lookup_glyph_null_array);
   hb_test_add (test_depend_chain_context_format2_shared_rule);
   hb_test_add (test_depend_gsub_context_class0);
+  hb_test_add (test_depend_context_class_cache);
 #ifndef HB_NO_BEYOND_64K
   hb_test_add (test_depend_context_format6);
   hb_test_add (test_depend_gsub_context_set_glyphs);
