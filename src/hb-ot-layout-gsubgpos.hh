@@ -2885,13 +2885,17 @@ static inline void context_depend_recurse_lookups (hb_depend_context_t *c,
     hb_codepoint_t saved_context_set_index = c->depend_data->current_context_set_index;
     hb_subset_depend_edge_flags_t saved_edge_flags = c->depend_data->current_edge_flags;
 
-    /* Detect nested contextual: if we already have a context set, we're inside
-     * an outer contextual rule that called this one. The outer context will be
-     * lost, so edges created here may over-approximate. */
-    bool nested_contextual = (saved_context_set_index != HB_CODEPOINT_INVALID);
+    /* Preserve outer context when the inner rule has no local context. When both
+     * outer and inner have distinct context sets, the inner context replaces the
+     * outer one and the outer context's requirements are lost, so edges created
+     * here may over-approximate. */
+    bool nested_contextual = (saved_context_set_index != HB_CODEPOINT_INVALID &&
+			      context_set_idx != HB_CODEPOINT_INVALID &&
+			      context_set_idx != saved_context_set_index);
 
-    /* Set for this position's edges */
-    c->depend_data->current_context_set_index = context_set_idx;
+    /* Set for this position's edges, keeping outer context if inner has none */
+    if (context_set_idx != HB_CODEPOINT_INVALID)
+      c->depend_data->current_context_set_index = context_set_idx;
 
     /* Mark edges from multi-position rules (inputCount > 1) as potentially
      * over-approximate. Depend extraction records edges based on what glyphs
@@ -2901,7 +2905,7 @@ static inline void context_depend_recurse_lookups (hb_depend_context_t *c,
      * lookups at the same position may interact (one produces a glyph, another
      * immediately consumes it as an "intermediate"). So a glyph matching the
      * coverage might not persist at that position when closure traverses. */
-    c->depend_data->current_edge_flags = HB_SUBSET_DEPEND_EDGE_FLAG_NONE;
+    c->depend_data->current_edge_flags = saved_edge_flags;
     if (inputCount > 1) {
       c->depend_data->current_edge_flags |= HB_SUBSET_DEPEND_EDGE_FLAG_FROM_CONTEXT_POSITION;
     }
