@@ -68,12 +68,15 @@ Two flags are defined (as `hb_subset_depend_edge_flags_t` in `hb-subset-depend.h
   may interact (one produces a glyph, another immediately consumes it as an "intermediate").
   So depend may record edges from glyphs that wouldn't persist at that position.
 
-- **`HB_SUBSET_DEPEND_EDGE_FLAG_FROM_NESTED_CONTEXT` (0x02)**: Set when a lookup is called
-  from within another contextual lookup. The outer context's requirements are not preserved,
-  so the edge may over-approximate.
+- **`HB_SUBSET_DEPEND_EDGE_FLAG_FROM_NESTED_CONTEXT` (0x02)**: Set when a contextual
+  lookup with its own context requirements is invoked within another contextual lookup
+  with distinct context requirements. Because the inner context replaces the outer one,
+  the outer context's requirements are not preserved, so the edge may over-approximate.
+  When an inner contextual rule has no local context, the outer context is preserved.
 
-These flags are set in `context_depend_recurse_lookups()`:
+These flags are accumulated across nested levels in `context_depend_recurse_lookups()`:
 ```c++
+c->depend_data->current_edge_flags = saved_edge_flags;
 if (inputCount > 1) {
   c->depend_data->current_edge_flags |= HB_SUBSET_DEPEND_EDGE_FLAG_FROM_CONTEXT_POSITION;
 }
