@@ -239,7 +239,7 @@ category_overrides = {
   0x0930: 'Ra', # Devanagari
   0x09B0: 'Ra', # Bengali
   0x09F0: 'Ra', # Bengali
-  0x0A30: 'Ra', # Gurmukhi 	No Reph
+  0x0A30: 'Ra', # Gurmukhi 	Reph formed only with ZWJ
   0x0AB0: 'Ra', # Gujarati
   0x0B30: 'Ra', # Oriya
   0x0BB0: 'Ra', # Tamil 	No Reph
