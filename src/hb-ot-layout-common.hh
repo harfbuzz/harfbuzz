@@ -1667,13 +1667,13 @@ struct ClassDefFormat1_3
 	continue;
 
       if (start != i)
-	if (unlikely (!glyphs->add_range (startGlyph + start, startGlyph + i)))
+	if (unlikely (!glyphs->add_range (startGlyph + start, startGlyph + i - 1)))
 	  return false;
 
       start = i + 1;
     }
     if (start != count)
-      if (unlikely (!glyphs->add_range (startGlyph + start, startGlyph + count)))
+      if (unlikely (!glyphs->add_range (startGlyph + start, startGlyph + count - 1)))
 	return false;
 
     return true;
@@ -1742,7 +1742,7 @@ struct ClassDefFormat1_3
 	   glyphs-> next (&g);)
 	intersect_glyphs->add (g);
 
-      return;
+      /* Fall through to collect explicit class 0 entries. */
     }
 
     for (unsigned i = 0; i < count; i++)
@@ -2050,6 +2050,7 @@ struct ClassDefFormat2_4
       hb_codepoint_t g = HB_SET_VALUE_INVALID;
       for (auto &range : rangeRecord)
       {
+	if (!range.value) continue;
 	if (!glyphs->next (&g))
 	  goto done;
 	while (g < range.first)
