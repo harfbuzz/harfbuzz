@@ -1973,6 +1973,21 @@ hb_depend_context_t::find_or_create_glyph_set (const void *data,
   hb_set_t expanded;
   if (type == GLYPH_SET_SINGLE)
     set->add (value);
+  else if (type == GLYPH_SET_CLASS && value == 0)
+  {
+    /* In OpenType ClassDef tables, class 0 contains every glyph in the font
+     * that is not assigned a non-zero class (both explicit 0 entries and
+     * unlisted glyphs). */
+    const ClassDef &class_def = *reinterpret_cast<const ClassDef *> (data);
+    class_def.collect_coverage (&expanded);
+    if (unlikely (!depend_data->charge_set (expanded, HB_BUDGET_4)))
+    {
+      hb_set_destroy (set);
+      return nullptr;
+    }
+    set->set (*glyphs);
+    set->subtract (expanded);
+  }
   else
   {
     if (type == GLYPH_SET_COVERAGE)
