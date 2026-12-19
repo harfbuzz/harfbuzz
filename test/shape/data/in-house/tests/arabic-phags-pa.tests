@@ -12,3 +12,4 @@
 ../fonts/ec404b8524cd56efa5d25524cc8541a0b6604b4f.ttf;;U+A849,U+A85E,U+FE00;[uniA849.ini=0+798|uniA85E.mir.fin=1+446]
 ../fonts/ec404b8524cd56efa5d25524cc8541a0b6604b4f.ttf;;U+A86A,U+A85E;[uniA86A.ini=0+798|uniA85E.mir.fin=1+446]
 ../fonts/ec404b8524cd56efa5d25524cc8541a0b6604b4f.ttf;;U+A86A,U+A85E,U+FE00;[uniA86A.ini.unmir=0+766|uniA85E.fin=1+446]
+../fonts/ec404b8524cd56efa5d25524cc8541a0b6604b4f.ttf;--direction=rtl;U+A861,U+200D;[uniA861.fin=0+337|space=0+0]

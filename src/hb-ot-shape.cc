@@ -667,6 +667,9 @@ hb_ensure_native_direction (hb_buffer_t *buffer)
       (HB_DIRECTION_IS_VERTICAL   (direction) &&
        direction != HB_DIRECTION_TTB))
   {
+    /* Keep the first grapheme distinct when it moves to the end. */
+    if (buffer->len)
+      _hb_glyph_info_clear_continuation (&buffer->info[0]);
     _hb_ot_layout_reverse_graphemes (buffer);
     buffer->props.direction = HB_DIRECTION_REVERSE (buffer->props.direction);
     buffer->swap_context ();
