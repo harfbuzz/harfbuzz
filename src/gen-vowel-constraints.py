@@ -148,9 +148,9 @@ class ConstraintSet (object):
 					s.append ('0x{:04X} == cur_glyph(buffer, {}){}\n'.format (
 						cp, index + i, '' if i == len (self._c) - 1 else ' &&'))
 				s.append ('{\n')
-				for i in range (index + 1):
+				for i in range (index):
 					s.append ('next_vowel_constraint_glyph(buffer);\n')
-				s.append ('output_dotted_circle(buffer);\n')
+				s.append ('matched = true;\n')
 				s.append ('}\n')
 		else:
 			s.append ('match cur_glyph(buffer, {}) {{\n'.format (index))
