@@ -35,8 +35,10 @@ not authorize arbitrary concatenation without overlap.
   excluding the mismatched glyph, and use interior cluster marking.
 - Existing second-glyph digest and contextual-rule fast paths remain enabled.
 - Matcher mode checks occur on failure, not on each successful comparison.
-- No-op pair positioning stops marking concat hazards in overlap mode; existing
-  protection for lookups advancing over the second glyph remains in place.
+- A zero adjustment leaves adjacent glyphs clear in overlap mode. If the
+  lookup skips glyphs between the pair, they still need marking because
+  changing the second glyph can enable kerning across them. Lookups that
+  advance past the second glyph keep their existing protection.
 - Script-specific, mark/cursive attachment, legacy kern, and AAT marking remain
   conservative. This prototype does not claim optimal boundary density.
 - No new glyph mask bits, per-glyph allocations, or second marking pass.
@@ -49,8 +51,9 @@ this mode. Mode 0 uses the existing semantics.
 `--verify` selects a separate overlap check instead of the existing unrelated
 fragment-concatenation test. It changes a character outside an unchanged
 segment, reshapes through that segment, and compares the splice with complete
-reshaping, in both directions. It probes up to 16 eligible mutations per run;
-this is a regression check, not a proof of the contract.
+reshaping, in both directions. It preserves the original context at the
+run edges and clears context at the cut. It probes up to 16 eligible
+mutations per run. These checks provide regression coverage.
 
 The synthetic font and its fontTools generator are in
 `test/shape/data/in-house/fonts/unsafe-to-concat-overlap.*`. Shape regressions

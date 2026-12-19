@@ -24,8 +24,12 @@ fb.setupMaxp()
 fea = """
 languagesystem DFLT dflt;
 languagesystem latn dflt;
-markClass mark <anchor 0 0> @MARK;
-feature kern { pos uni0054 uni006F -100; } kern;
+table GDEF { GlyphClassDef , [lig], [mark], ; } GDEF;
+feature kern {
+  lookupflag IgnoreLigatures;
+  pos uni0054 uni006F -100;
+  pos uni0054 uni0078 0;
+} kern;
 feature liga {
   lookupflag IgnoreMarks;
   sub uni0061 uni0062 uni0063 by lig;

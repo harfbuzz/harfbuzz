@@ -125,3 +125,19 @@
 ../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=dist=1;U+0054,U+0078;[28=0+600|25=1+600]
 ../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names --features=dist=1;U+0054,U+006F;[28=0+450|16=1+600#3]
 ../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=dist=1;U+0054,U+006F;[28=0+450|16=1+600#3]
+
+# Changing x to o would kern T across the skipped fa ligature (PairPos 1)
+# or the zero-width space (PairPos 2). Neither is sufficient overlap.
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=dist=0;U+006F,U+0054,U+0066,U+0061,U+0078;[16=0+600|28=1+600|33=2+600#2|25=4+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=kern=0;U+006F,U+0054,U+200B,U+0078;[16=0+600|28=1+600|1=2+0#2|25=3+600]
+
+# The verifier must preserve the joining context outside the edited run.
+../fonts/65984dfce552a785f564422aadf4715fa07795ad.ttf;--unsafe-to-concat --unsafe-to-concat-mode=1 --direction=rtl --script=arab --unicodes-before=0628;U+200B,U+0628,U+0020,U+0020,U+0020,U+0020;[.notdef=5+600|.notdef=4+600|.notdef=3+600|.notdef=2+600|uniFE90=0+821]
+../fonts/65984dfce552a785f564422aadf4715fa07795ad.ttf;--unsafe-to-concat --unsafe-to-concat-mode=1 --direction=rtl --script=arab --unicodes-after=0628;U+0020,U+0020,U+0020,U+0020,U+0628,U+064E;[uni064E=4@167,-245+0|uniFE91=4+301|.notdef=3+600|.notdef=2+600|.notdef=1+600|.notdef=0+600]
+
+# A shorter rule applying after longer ones failed. The glyphs that the longer
+# ones matched need marking after the rule applied, across skipped marks too.
+../fonts/4ebf8a8f4fce67bac026b38d1c78051f98b338f8.ttf;--script=latn --direction=ltr --show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --font-funcs=ot;U+0078,U+0061,U+0064,U+0078;[10=0+600|12=1+600|4=2+600#2|10=3+600]
+../fonts/4ebf8a8f4fce67bac026b38d1c78051f98b338f8.ttf;--script=latn --direction=ltr --show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --font-funcs=ot;U+0078,U+0062,U+0064,U+0078;[10=0+600|12=1+600|4=2+600#2|10=3+600]
+../fonts/b052467f084f2b34aa5479eaf80253965bd82182.ttf;--script=latn --direction=ltr --show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --font-funcs=ot;U+0062,U+0061,U+0068,U+0078;[2=0+600|11=1+600|8=2@-600,0+0#2|9=3+600]
+../fonts/ea907d3d9cda29f77bffe3e526adacc30283bfb6.ttf;--script=latn --direction=ltr --show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --font-funcs=ot;U+0078,U+0068,U+0062,U+0061;[9=0+600|8=1@-600,0+0|2=2+600|11=3+600]
