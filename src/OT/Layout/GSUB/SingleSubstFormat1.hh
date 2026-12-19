@@ -63,20 +63,44 @@ void single_subst_closure (hb_closure_context_t *c,
   if (pop >= mask)
     return;
 
+  if (!(d & mask))
+    return;
+
+  unsigned num_glyphs = c->face->get_num_glyphs ();
+  if (!num_glyphs)
+    return;
+
   hb_set_t intersection;
   coverage.intersect_set (c->parent_active_glyphs (), intersection);
+  if (intersection.is_empty ())
+    return;
 
-  /* In degenerate fuzzer-found fonts, but not real fonts,
-   * this table can keep adding new glyphs in each round of closure.
-   * Refuse to close-over, if it maps glyph range to overlapping range. */
   hb_codepoint_t min_before = intersection.get_min ();
   hb_codepoint_t max_before = intersection.get_max ();
   hb_codepoint_t min_after = (min_before + d) & mask;
   hb_codepoint_t max_after = (max_before + d) & mask;
   if (intersection.get_population () == max_before - min_before + 1 &&
-	((min_before <= min_after && min_after <= max_before) ||
-	 (min_before <= max_after && max_after <= max_before)))
+      min_after <= max_after)
+  {
+    /* Contiguous range without wraparound maps to [min_after, max_after].
+     * Skip the overlap with [min_before, max_before] since those glyphs are
+     * already in parent_active_glyphs (). */
+    hb_codepoint_t start = min_after;
+    hb_codepoint_t end = max_after;
+    if (min_before <= min_after && min_after <= max_before)
+      start = max_before + 1;
+    else if (min_before <= max_after && max_after <= max_before)
+      end = min_before - 1;
+
+    end = hb_min (end, num_glyphs - 1);
+    if (start > end)
+      return;
+
+    if (unlikely (!c->spend_budget (HB_BUDGET_1, end - start + 1))) return;
+    for (hb_codepoint_t g = start; g <= end; g++)
+      c->add_output (g);
     return;
+  }
 
   if (unlikely (!c->spend_budget (HB_BUDGET_1, intersection.get_population ()))) return;
   + hb_iter (intersection)

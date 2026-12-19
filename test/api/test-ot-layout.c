@@ -891,6 +891,80 @@ test_ot_layout_simple_pair_advance (void)
   hb_font_funcs_destroy (funcs);
 }
 
+static void
+test_ot_layout_lookups_substitute_closure_single_subst_overlap (void)
+{
+  /* SingleSubstFormat1 mapping {b(2)->c(3), c(3)->d(4)} invoked from a
+   * ContextSubst Format 2 class-0 rule must not drop d(4) when the input
+   * and output ranges overlap. */
+  hb_face_t *face = hb_test_open_font_file ("fonts/gsub_single_subst_f1_overlap.ttf");
+  hb_set_t *lookups = hb_set_create ();
+  hb_set_t *glyphs = hb_set_create ();
+
+  hb_set_add (lookups, 1);
+  hb_set_add (glyphs, 1); /* a */
+  hb_set_add (glyphs, 2); /* b */
+  hb_set_add (glyphs, 3); /* c */
+  hb_ot_layout_lookups_substitute_closure (face, lookups, glyphs);
+
+  g_assert_true (hb_set_has (glyphs, 1));
+  g_assert_true (hb_set_has (glyphs, 2));
+  g_assert_true (hb_set_has (glyphs, 3));
+  g_assert_true (hb_set_has (glyphs, 4)); /* d */
+  g_assert_false (hb_set_has (glyphs, 5)); /* b.alt */
+
+  hb_set_destroy (glyphs);
+  hb_set_destroy (lookups);
+  hb_face_destroy (face);
+}
+
+static void
+test_ot_layout_lookups_substitute_closure_context_class_cache (void)
+{
+  /* ContextSubst Format 2 must not share cached class-glyph intersections
+   * between seqIndex == 0 (Coverage-restricted parent_active_glyphs) and
+   * seqIndex > 0 (unrestricted c->glyphs). */
+  hb_set_t *lookups = hb_set_create ();
+  hb_set_t *sameclass_glyphs = hb_set_create ();
+  hb_set_t *swapped_glyphs = hb_set_create ();
+  hb_set_t *soundness_glyphs = hb_set_create ();
+
+  hb_set_add (lookups, 1);
+
+  {
+    hb_face_t *face = hb_test_open_font_file ("fonts/gsub_context_class_cache_sameclass.ttf");
+    hb_set_add_range (sameclass_glyphs, 1, 4);
+    hb_ot_layout_lookups_substitute_closure (face, lookups, sameclass_glyphs);
+    g_assert_false (hb_set_has (sameclass_glyphs, 5)); /* b.alt must not leak past Coverage:{d} */
+    hb_face_destroy (face);
+  }
+
+  {
+    hb_face_t *face = hb_test_open_font_file ("fonts/gsub_context_class_cache_swapped.ttf");
+    hb_set_add_range (swapped_glyphs, 1, 4);
+    hb_ot_layout_lookups_substitute_closure (face, lookups, swapped_glyphs);
+    g_assert_false (hb_set_has (swapped_glyphs, 5));
+    g_assert_true (hb_set_is_equal (sameclass_glyphs, swapped_glyphs));
+    hb_face_destroy (face);
+  }
+
+  {
+    /* Swapped-order soundness variant: seqIndex == 0 rule on class 0 runs first
+     * (Coverage:{d}), followed by seqIndex == 1 rule on class 0 invoking
+     * b(2) -> b.alt(5).  b.alt(5) must be retained. */
+    hb_face_t *face = hb_test_open_font_file ("fonts/gsub_context_class_cache_swapped_soundness.ttf");
+    hb_set_add_range (soundness_glyphs, 1, 4);
+    hb_ot_layout_lookups_substitute_closure (face, lookups, soundness_glyphs);
+    g_assert_true (hb_set_has (soundness_glyphs, 5));
+    hb_face_destroy (face);
+  }
+
+  hb_set_destroy (soundness_glyphs);
+  hb_set_destroy (swapped_glyphs);
+  hb_set_destroy (sameclass_glyphs);
+  hb_set_destroy (lookups);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -915,5 +989,7 @@ main (int argc, char **argv)
   hb_test_add (test_ot_layout_gpos_mark_base_rescan_budget);
   hb_test_add (test_ot_layout_simple_pair_advance);
   hb_test_add (test_ot_layout_lookups_substitute_closure_large_coverage);
+  hb_test_add (test_ot_layout_lookups_substitute_closure_single_subst_overlap);
+  hb_test_add (test_ot_layout_lookups_substitute_closure_context_class_cache);
   return hb_test_run ();
 }

@@ -268,6 +268,7 @@ struct arabic_shape_plan_t
 
   mutable hb_atomic_t<arabic_fallback_plan_t *> fallback_plan;
 
+  hb_direction_t direction;
   unsigned int has_stch : 1;
 };
 
@@ -278,6 +279,7 @@ data_create_arabic (const hb_ot_shape_plan_t *plan)
   if (unlikely (!arabic_plan))
     return nullptr;
 
+  arabic_plan->direction = plan->props.direction;
   arabic_plan->has_stch = !!plan->map.get_1_mask (HB_TAG ('s','t','c','h'));
   for (unsigned int i = 0; i < ARABIC_NUM_FEATURES; i++)
     arabic_plan->mask_array[i] = plan->map.get_1_mask (arabic_features[i]) & ~plan->user_global_mask;
@@ -296,7 +298,7 @@ data_destroy_arabic (void *data)
 }
 
 static void
-arabic_joining (hb_buffer_t *buffer)
+arabic_joining (hb_buffer_t *buffer, bool reversed)
 {
   unsigned int count = buffer->len;
   hb_glyph_info_t *info = buffer->info;
@@ -315,13 +317,13 @@ arabic_joining (hb_buffer_t *buffer)
     break;
   }
 
-  for (unsigned int i = 0; i < count; i++)
+  auto join = [&] (unsigned i)
   {
     unsigned int this_type = get_joining_type (info[i].codepoint, _hb_glyph_info_get_general_category (&info[i]));
 
     if (unlikely (this_type == JOINING_TYPE_T)) {
       info[i].arabic_shaping_action() = NONE;
-      continue;
+      return;
     }
 
     const arabic_state_table_entry *entry = &arabic_state_table[state][this_type];
@@ -329,7 +331,7 @@ arabic_joining (hb_buffer_t *buffer)
     if (entry->prev_action != NONE && prev != UINT_MAX)
     {
       info[prev].arabic_shaping_action() = entry->prev_action;
-      buffer->safe_to_insert_tatweel (prev, i + 1);
+      buffer->safe_to_insert_tatweel (hb_min (prev, i), hb_max (prev, i) + 1);
     }
     else
     {
@@ -342,7 +344,7 @@ arabic_joining (hb_buffer_t *buffer)
       {
 	if (this_type >= JOINING_TYPE_R ||
 	    (2 <= state && state <= 5) /* States that have a possible prev_action. */)
-	  buffer->unsafe_to_concat (prev, i + 1);
+	  buffer->unsafe_to_concat (hb_min (prev, i), hb_max (prev, i) + 1);
       }
     }
 
@@ -350,7 +352,19 @@ arabic_joining (hb_buffer_t *buffer)
 
     prev = i;
     state = entry->next_state;
+  };
+
+  /* Reversing the run kept graphemes intact. Read each one backwards
+   * for joining so a ZWJ still acts between its original neighbors. */
+  if (unlikely (reversed && (buffer->scratch_flags & HB_BUFFER_SCRATCH_FLAG_HAS_DEFAULT_IGNORABLES)))
+  {
+    foreach_grapheme (buffer, start, end)
+      for (unsigned i = end; i > start; i--)
+	join (i - 1);
   }
+  else
+    for (unsigned i = 0; i < count; i++)
+      join (i);
 
   for (unsigned int i = 0; i < buffer->context_len[1]; i++)
   {
@@ -391,7 +405,7 @@ setup_masks_arabic_plan (const arabic_shape_plan_t *arabic_plan,
 {
   HB_BUFFER_ALLOCATE_VAR (buffer, arabic_shaping_action);
 
-  arabic_joining (buffer);
+  arabic_joining (buffer, arabic_plan->direction != buffer->props.direction);
   if (script == HB_SCRIPT_MONGOLIAN)
     mongolian_variation_selectors (buffer);
 

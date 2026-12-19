@@ -1654,6 +1654,9 @@ struct CmapSubtable
     case 12: hb_barrier (); return u.format12.get_glyph (codepoint, glyph);
     case 13: hb_barrier (); return u.format13.get_glyph (codepoint, glyph);
     case 14:
+#ifndef HB_NO_BEYOND_64K
+    case 15:
+#endif
     default: return false;
     }
   }
@@ -1673,6 +1676,9 @@ struct CmapSubtable
     case 12: hb_barrier (); u.format12.collect_unicodes (out, num_glyphs); return;
     case 13: hb_barrier (); u.format13.collect_unicodes (out, num_glyphs); return;
     case 14:
+#ifndef HB_NO_BEYOND_64K
+    case 15:
+#endif
     default: return;
     }
   }
@@ -1694,6 +1700,9 @@ struct CmapSubtable
     case 12: hb_barrier (); u.format12.collect_mapping (unicodes, mapping, num_glyphs); return;
     case 13: hb_barrier (); u.format13.collect_mapping (unicodes, mapping, num_glyphs); return;
     case 14:
+#ifndef HB_NO_BEYOND_64K
+    case 15:
+#endif
     default: return;
     }
   }
@@ -1708,6 +1717,9 @@ struct CmapSubtable
     case 12: hb_barrier (); return u.format12.get_language ();
     case 13: hb_barrier (); return u.format13.get_language ();
     case 14:
+#ifndef HB_NO_BEYOND_64K
+    case 15:
+#endif
     default: return 0;
     }
   }

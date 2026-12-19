@@ -1881,13 +1881,23 @@ static inline void intersected_glyph (const hb_set_t *glyphs HB_UNUSED, const vo
   intersected_glyphs->add (value);
 }
 
-using intersected_class_cache_t = hb_hashmap_t<unsigned, hb_set_t>;
+struct intersected_class_cache_t
+{
+  explicit intersected_class_cache_t (const hb_set_t *glyphs_) : glyphs (glyphs_) {}
+
+  const hb_set_t *glyphs;
+  hb_hashmap_t<unsigned, hb_set_t> glyphs_map;
+  hb_hashmap_t<unsigned, hb_set_t> parent_active_map;
+};
 
 static inline void intersected_class_glyphs (const hb_set_t *glyphs, const void *data, unsigned value, hb_set_t *intersected_glyphs, void *cache)
 {
   const ClassDef &class_def = *reinterpret_cast<const ClassDef *>(data);
 
-  intersected_class_cache_t *map = (intersected_class_cache_t *) cache;
+  auto *class_cache = (intersected_class_cache_t *) cache;
+  auto *map = (glyphs == class_cache->glyphs)
+	      ? &class_cache->glyphs_map
+	      : &class_cache->parent_active_map;
 
   hb_set_t *cached_v;
   if (map->has (value, &cached_v))
@@ -1973,6 +1983,21 @@ hb_depend_context_t::find_or_create_glyph_set (const void *data,
   hb_set_t expanded;
   if (type == GLYPH_SET_SINGLE)
     set->add (value);
+  else if (type == GLYPH_SET_CLASS && value == 0)
+  {
+    /* In OpenType ClassDef tables, class 0 contains every glyph in the font
+     * that is not assigned a non-zero class (both explicit 0 entries and
+     * unlisted glyphs). */
+    const ClassDef &class_def = *reinterpret_cast<const ClassDef *> (data);
+    class_def.collect_coverage (&expanded);
+    if (unlikely (!depend_data->charge_set (expanded, HB_BUDGET_4)))
+    {
+      hb_set_destroy (set);
+      return nullptr;
+    }
+    set->set (*glyphs);
+    set->subtract (expanded);
+  }
   else
   {
     if (type == GLYPH_SET_COVERAGE)
@@ -4069,7 +4094,7 @@ struct ContextFormat2_5
 
     hb_set_t cache;
     class_def.intersected_classes (c->glyphs, &cache);
-    intersected_class_cache_t intersected_cache;
+    intersected_class_cache_t intersected_cache (c->glyphs);
     ContextDependLookupContext lookup_context = {
       {intersects_class, intersected_class_glyphs},
       ContextFormat::ClassBasedContext,
@@ -4111,7 +4136,7 @@ struct ContextFormat2_5
 
     hb_set_t cache;
     class_def.intersected_classes (c->glyphs, &cache);
-    intersected_class_cache_t intersected_cache;
+    intersected_class_cache_t intersected_cache (c->glyphs);
     struct ContextClosureLookupContext lookup_context = {
       {intersects_class, intersected_class_glyphs},
       ContextFormat::ClassBasedContext,
@@ -5763,7 +5788,7 @@ struct ChainContextFormat2_5
     backtrack_class_def.intersected_classes (c->glyphs, &caches[0]);
     input_class_def.intersected_classes (c->glyphs, &caches[1]);
     lookahead_class_def.intersected_classes (c->glyphs, &caches[2]);
-    intersected_class_cache_t intersected_cache;
+    intersected_class_cache_t intersected_cache (c->glyphs);
     ChainContextDependLookupContext lookup_context = {
       {intersects_class, intersected_class_glyphs},
       ContextFormat::ClassBasedContext,
@@ -5813,7 +5838,7 @@ struct ChainContextFormat2_5
     backtrack_class_def.intersected_classes (c->glyphs, &caches[0]);
     input_class_def.intersected_classes (c->glyphs, &caches[1]);
     lookahead_class_def.intersected_classes (c->glyphs, &caches[2]);
-    intersected_class_cache_t intersected_cache;
+    intersected_class_cache_t intersected_cache (c->glyphs);
     struct ChainContextClosureLookupContext lookup_context = {
       {intersects_class, intersected_class_glyphs},
       ContextFormat::ClassBasedContext,
