@@ -31,6 +31,11 @@ jobs:
             os: windows-2025
             ARCH: amd64
             OPTIMIZATION: 3
+          # Native ARM64 runner — no emulation overhead
+          - name: msvc-2025-arm64
+            os: windows-11-arm
+            ARCH: arm64
+            OPTIMIZATION: 3
     name: ${{ matrix.name }}
 
     steps:
