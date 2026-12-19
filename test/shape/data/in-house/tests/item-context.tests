@@ -11,5 +11,8 @@
 ../fonts/65984dfce552a785f564422aadf4715fa07795ad.ttf;--direction=ltr --unicodes-after=U+0627;U+0628;[uni0628=0+778]
 ../fonts/65984dfce552a785f564422aadf4715fa07795ad.ttf;--direction=ltr --unicodes-before=U+0628;U+0627;[uni0627=0+289]
 ../fonts/65984dfce552a785f564422aadf4715fa07795ad.ttf;--direction=ltr --unicodes-before=U+0627,U+064E --unicodes-after=U+0628;U+0628;[uniFE92=0+341]
+../fonts/65984dfce552a785f564422aadf4715fa07795ad.ttf;--direction=ltr;U+0628,U+200D,U+0627;[uniFE90=0+821|uni0627=2+289]
+../fonts/65984dfce552a785f564422aadf4715fa07795ad.ttf;--direction=ltr;U+0628,U+0627,U+200D;[uni0628=0+778|uniFE8E=1+316]
+../fonts/65984dfce552a785f564422aadf4715fa07795ad.ttf;--direction=ltr;U+0020,U+200D,U+0628,U+200C;[.notdef=0+600|uniFE91=2+301]
 ../fonts/3105b51976b879032c66aa93a634b3b3672cd344.ttf;--bot;U+064E;[uni25CC=0+679|uni064E=0@-607,-210+0]
 ../fonts/3105b51976b879032c66aa93a634b3b3672cd344.ttf;--bot --unicodes-before=0627;U+064E;[uni064E=0+0]
