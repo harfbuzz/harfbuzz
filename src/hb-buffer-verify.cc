@@ -86,12 +86,13 @@ buffer_verify_monotone (hb_buffer_t *buffer,
 }
 
 static bool
-buffer_verify_unsafe_to_break (hb_buffer_t  *buffer,
-			       hb_buffer_t  *text_buffer,
-			       hb_font_t          *font,
-			       const hb_feature_t *features,
-			       unsigned int        num_features,
-			       const char * const *shapers)
+buffer_verify_splits (hb_buffer_t        *buffer,
+                      hb_buffer_t        *text_buffer,
+                      hb_font_t          *font,
+                      const hb_feature_t *features,
+                      unsigned int        num_features,
+                      const char * const *shapers,
+                      hb_glyph_flags_t    unsafe)
 {
   if (!HB_BUFFER_CLUSTER_LEVEL_IS_MONOTONE (buffer->cluster_level))
   {
@@ -99,10 +100,10 @@ buffer_verify_unsafe_to_break (hb_buffer_t  *buffer,
     return true;
   }
 
-  /* Check that breaking up shaping at safe-to-break is indeed safe. */
+  bool overlap = unsafe == HB_GLYPH_FLAG_UNSAFE_TO_CONCAT;
+  const char *test = overlap ? "unsafe-to-concat overlap split" : "unsafe-to-break";
 
   hb_unique_ptr_t<hb_buffer_t> fragment (hb_buffer_create_similar (buffer));
-  hb_buffer_set_flags (fragment, (hb_buffer_flags_t (hb_buffer_get_flags (fragment) & ~HB_BUFFER_FLAG_VERIFY)));
   hb_unique_ptr_t<hb_buffer_t> reconstruction (hb_buffer_create_similar (buffer));
   hb_buffer_set_flags (reconstruction, (hb_buffer_flags_t (hb_buffer_get_flags (reconstruction) & ~HB_BUFFER_FLAG_VERIFY)));
 
@@ -121,12 +122,13 @@ buffer_verify_unsafe_to_break (hb_buffer_t  *buffer,
   {
     if (end < num_glyphs &&
 	(info[end].cluster == info[end-1].cluster ||
-	 info[end-(forward?0:1)].mask & HB_GLYPH_FLAG_UNSAFE_TO_BREAK))
+	 info[end-(forward?0:1)].mask & unsafe))
 	continue;
 
     /* Shape segment corresponding to glyphs start..end. */
     if (end == num_glyphs)
     {
+      if (overlap && !start) return true; /* No interior cut. */
       if (forward)
 	text_end = num_chars;
       else
@@ -149,7 +151,7 @@ buffer_verify_unsafe_to_break (hb_buffer_t  *buffer,
     }
     if (unlikely (text_start >= text_end))
     {
-      buffer_verify_error (buffer, font, BUFFER_VERIFY_ERROR "unsafe-to-break text range is invalid.");
+      buffer_verify_error (buffer, font, BUFFER_VERIFY_ERROR "%s text range is invalid.", test);
       return false;
     }
 
@@ -157,15 +159,24 @@ buffer_verify_unsafe_to_break (hb_buffer_t  *buffer,
       printf("start %u end %u text start %u end %u\n", start, end, text_start, text_end);
 
     hb_buffer_clear_contents (fragment);
-
-    hb_buffer_flags_t flags = hb_buffer_get_flags (fragment);
-    if (0 < text_start)
-      flags = (hb_buffer_flags_t) (flags & ~HB_BUFFER_FLAG_BOT);
-    if (text_end < num_chars)
-      flags = (hb_buffer_flags_t) (flags & ~HB_BUFFER_FLAG_EOT);
-    hb_buffer_set_flags (fragment, flags);
-
     hb_buffer_append (fragment, text_buffer, text_start, text_end);
+    if (unlikely (!fragment->successful)) return true;
+
+    /* A line break keeps neighboring text as context. At an overlap cut
+     * the other side may be absent, so keep only the original run edges. */
+    unsigned flags = hb_buffer_get_flags (buffer) & ~HB_BUFFER_FLAG_VERIFY;
+    if (0 < text_start)
+    {
+      flags &= ~HB_BUFFER_FLAG_BOT;
+      if (overlap) fragment->clear_context (0);
+    }
+    if (text_end < num_chars)
+    {
+      flags &= ~HB_BUFFER_FLAG_EOT;
+      if (overlap) fragment->clear_context (1);
+    }
+    hb_buffer_set_flags (fragment, hb_buffer_flags_t (flags));
+
     if (!hb_shape_full (font, fragment, features, num_features, shapers) ||
 	!fragment->successful)
       return true;
@@ -184,7 +195,7 @@ buffer_verify_unsafe_to_break (hb_buffer_t  *buffer,
     hb_buffer_diff_flags_t diff = hb_buffer_diff (reconstruction, buffer, (hb_codepoint_t) -1, 0);
     if (diff & ~HB_BUFFER_DIFF_FLAG_GLYPH_FLAGS_MISMATCH)
     {
-      buffer_verify_error (buffer, font, BUFFER_VERIFY_ERROR "unsafe-to-break test failed.");
+      buffer_verify_error (buffer, font, BUFFER_VERIFY_ERROR "%s test failed.", test);
       ret = false;
 
       /* Return the reconstructed result instead so it can be inspected. */
@@ -209,6 +220,11 @@ buffer_verify_unsafe_to_concat_overlap (hb_buffer_t *buffer,
 {
   if (!HB_BUFFER_CLUSTER_LEVEL_IS_MONOTONE (buffer->cluster_level))
     return true;
+
+  /* Check all clear cuts, including runs too short for an edited splice. */
+  if (!buffer_verify_splits (buffer, text_buffer, font, features, num_features,
+                             shapers, HB_GLYPH_FLAG_UNSAFE_TO_CONCAT))
+    return false;
 
   hb_vector_t<unsigned> boundaries;
   auto clear = [] (hb_buffer_t *b, unsigned cluster)
@@ -250,13 +266,17 @@ buffer_verify_unsafe_to_concat_overlap (hb_buffer_t *buffer,
     unsigned text_end = text_start;
     while (text_end < text_buffer->len && text_buffer->info[text_end].cluster < end)
       text_end++;
-    if (text_start == text_end) continue;
+    /* Require both a side to edit and a nonempty side to reuse. */
+    if (!text_start || text_start == text_end || text_end == text_buffer->len)
+      continue;
     for (unsigned side = 0; side < 2 && probes < 16; side++)
     {
       bool prefix = side == 0;
-      if (prefix ? !text_start : text_end == text_buffer->len) continue;
       unsigned changed = prefix ? text_start - 1 : text_end;
-      hb_codepoint_t replacement = text_buffer->info[prefix ? text_buffer->len - 1 : 0].codepoint;
+      unsigned last = text_buffer->len - 1;
+      hb_codepoint_t replacement = text_buffer->info[prefix ? last : 0].codepoint;
+      if (replacement == text_buffer->info[changed].codepoint)
+        replacement = text_buffer->info[prefix ? 0 : last].codepoint;
       if (replacement == text_buffer->info[changed].codepoint) continue;
       probes++;
 
@@ -510,7 +530,8 @@ hb_buffer_t::verify (hb_buffer_t        *text_buffer,
   if (!monotone)
     ret = false;
   if (monotone &&
-      !buffer_verify_unsafe_to_break (this, text_buffer, font, features, num_features, shapers))
+      !buffer_verify_splits (this, text_buffer, font, features, num_features,
+                             shapers, HB_GLYPH_FLAG_UNSAFE_TO_BREAK))
     ret = false;
   if (monotone &&
       (flags & HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT) != 0 &&
