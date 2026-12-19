@@ -609,6 +609,9 @@ hb_form_clusters (hb_buffer_t *buffer)
   if (!(buffer->scratch_flags & HB_BUFFER_SCRATCH_FLAG_HAS_CONTINUATIONS))
     return;
 
+  if (buffer->len)
+    _hb_glyph_info_clear_continuation (&buffer->info[0]);
+
   foreach_grapheme (buffer, start, end)
     buffer->merge_grapheme_clusters (start, end);
 }
@@ -669,6 +672,7 @@ hb_ensure_native_direction (hb_buffer_t *buffer)
   {
     _hb_ot_layout_reverse_graphemes (buffer);
     buffer->props.direction = HB_DIRECTION_REVERSE (buffer->props.direction);
+    buffer->swap_context ();
   }
 }
 
@@ -1254,6 +1258,8 @@ hb_ot_shape_internal (hb_ot_shape_context_t *c)
 
   _hb_buffer_deallocate_unicode_vars (c->buffer);
 
+  if (unlikely (c->buffer->props.direction != c->target_direction))
+    c->buffer->swap_context ();
   c->buffer->props.direction = c->target_direction;
 }
 
