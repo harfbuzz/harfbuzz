@@ -669,6 +669,7 @@ hb_ensure_native_direction (hb_buffer_t *buffer)
   {
     _hb_ot_layout_reverse_graphemes (buffer);
     buffer->props.direction = HB_DIRECTION_REVERSE (buffer->props.direction);
+    buffer->swap_context ();
   }
 }
 
@@ -1254,6 +1255,8 @@ hb_ot_shape_internal (hb_ot_shape_context_t *c)
 
   _hb_buffer_deallocate_unicode_vars (c->buffer);
 
+  if (unlikely (c->buffer->props.direction != c->target_direction))
+    c->buffer->swap_context ();
   c->buffer->props.direction = c->target_direction;
 }
 
