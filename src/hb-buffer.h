@@ -439,6 +439,12 @@ hb_buffer_get_flags (const hb_buffer_t *buffer);
  * pieces without overlap. Cached shaping results must retain their mode.
  * No guarantee is made that all usable boundaries are reported.
  *
+ * DirectWrite's `canBreakShapingAfter` supports a similar overlap rule.
+ * At a usable boundary, DirectWrite sets this bit on the preceding UTF-16
+ * code unit. HarfBuzz leaves #HB_GLYPH_FLAG_UNSAFE_TO_CONCAT clear on the
+ * following cluster in logical order. The engines can report different
+ * boundaries.
+ *
  * XSince: REPLACEME
  */
 typedef enum {

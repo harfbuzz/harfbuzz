@@ -1,10 +1,7 @@
-# Unsafe-to-concat overlap prototype
+# Unsafe-to-concat overlap mode
 
-Branch: `prototype/concat-overlap`, based on `ed51d202c`.
-
-The existing glyph bit is reused. `HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT`
-continues to enable production, while the new buffer property chooses its
-meaning:
+Enable `HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT` to produce the existing
+glyph flag. The buffer mode selects its meaning.
 
 ```c
 hb_buffer_set_flags (buffer, HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT);
@@ -15,9 +12,10 @@ hb_buffer_set_unsafe_to_concat_mode (
 `DEFAULT` preserves the existing contract. The mode survives
 `hb_buffer_clear_contents`, is copied by `hb_buffer_create_similar`, and resets
 with `hb_buffer_reset`. Changing the mode does not reinterpret existing
-contents; retain the mode with cached runs.
+contents. Retain the mode with cached runs.
 
-With `|` denoting a clear boundary, overlap mode is intended to guarantee:
+Let `|` denote a cluster boundary clear of `UNSAFE_TO_CONCAT` and `[X]` the
+shaped result of `X`. Overlap mode allows the following splice.
 
 ```
 [A | M | B] and [A' | M]  =>  [A' M B] = [A' | M] + [B]
@@ -27,6 +25,46 @@ With `|` denoting a clear boundary, overlap mode is intended to guarantee:
 features, and mode must agree. The mirror operation reuses a prefix. A failed
 check requires extending the overlap and reshaping again. Clear boundaries do
 not authorize arbitrary concatenation without overlap.
+
+## DirectWrite comparison
+
+This splice follows [Sergey Malkin's guarantees 4 and 5 for DirectWrite][dwrite-overlap].
+At a usable boundary, DirectWrite sets [`canBreakShapingAfter`][dwrite-bit]
+on the preceding UTF-16 code unit. HarfBuzz leaves `UNSAFE_TO_CONCAT` clear
+on the following cluster in logical order, including for right-to-left text.
+
+Read the DirectWrite bit after `GetGlyphPlacements`. For example, kerning
+`To` in Roboto clears the bit after `T` that was set by `GetGlyphs`. The
+engines can also make different choices. For the explicit zero adjustment
+on `Tx` in `unsafe-to-concat-overlap.ttf`, DirectWrite clears the bit after
+`T` while HarfBuzz allows a cut there.
+
+The table groups interior character positions by which engines allowed
+a cut. Each nonempty line of the listed files in `perf/texts` was shaped
+as one run. Only runs with identical glyph IDs, horizontal advances and
+cluster maps were compared. Positions inside a HarfBuzz cluster count as
+unavailable to HarfBuzz.
+
+| Input | Comparable runs | Both | HarfBuzz only | DirectWrite only | Neither |
+|---|---:|---:|---:|---:|---:|
+| Roboto, `en-words.txt` | 12,391 / 12,391 | 67,504 | 0 | 0 | 7,780 |
+| Amiri, `fa-words.txt` | 9,979 / 10,000 | 0 | 192 | 0 | 41,622 |
+| Amiri, `fa-thelittleprince.txt` | 768 / 771 | 14 | 1,377 | 13,769 | 57,629 |
+| Noto Sans Devanagari, `hi-words.txt` | 8,655 / 10,000 | 0 | 14,057 | 0 | 22,708 |
+
+The English results agree at every position. Isolated Persian words hide
+an important difference in prose. Every cut reported only by DirectWrite
+in the Persian prose sample followed whitespace. In the Hindi sample,
+DirectWrite reported no interior cuts.
+
+These measurements used native DWrite 10.0.26100.2605 and TextShaping
+10.0.26100.2454 under Wine, with default features. The runs used Latin
+(`en-US`), Arabic (`fa-IR`, right-to-left) and Devanagari (`hi-IN`).
+Roboto 2.138 and Amiri 0.111 are in `perf/fonts`. Noto Sans Devanagari 2.000 is in
+`test/subset/data/fonts`.
+
+[dwrite-overlap]: https://github.com/harfbuzz/harfbuzz/issues/1463#issuecomment-505592189
+[dwrite-bit]: https://learn.microsoft.com/en-us/windows/win32/api/dwrite/ns-dwrite-dwrite_shaping_text_properties
 
 ## Implementation
 
@@ -62,10 +100,11 @@ fast-path rejection, contextual and reverse substitutions, and skipped marks.
 `test-buffer-concat` checks 4,802 strings/directions using that font, verifies
 splices, and compares ordinary and overlap shaping while ignoring glyph flags.
 
-The enabled shaping corpus was also run with overlap mode and `--verify`,
-comparing glyphs, positions, and clusters with existing expectations while
-ignoring expected flag values. The ordinary full Meson suite and an HB_TINY
-amalgamated compile were checked separately.
+All 326 configured Meson tests passed with experimental APIs enabled.
+Rerunning the enabled shaping corpus in overlap mode with `--verify` passed
+7,332 in-house, 541 AOTS and 874 text-rendering cases. This run compared
+glyphs, positions and clusters with existing expectations, ignoring expected
+flag values. The `HB_TINY` amalgamation also compiled.
 
 ## Measuring flag generation
 
@@ -97,14 +136,9 @@ measurements, not an edit-repair benchmark.
 | Amiri Persian | 1116.2 | 1163.7 | 1137.3 | 0.1% → 2.1% |
 | Noto Sans Devanagari | 444.0 | 448.5 | 444.0 | 5.9% → 85.2% |
 
-The prototype default mode measured 1–4% slower than baseline; that deserves
-profiling before production. With concat production disabled, differences
+The prototype default mode measured 1–4% slower than baseline. That deserves
+profiling. With concat production disabled, differences
 were roughly −3% to +1%. Overlap generation was about 1–6% faster than
 prototype default, while enabling substantially more splice boundaries in
-the Latin and Devanagari samples. Amiri still has sparse boundaries: this
-prototype deliberately retains conservative script and attachment marking.
-
-Validation completed: all 255 tests in the configured Meson suite passed
-(rendering libraries disabled), as did the enabled shaping corpus rerun in
-overlap mode (7,215 in-house, 541 AOTS, 874 text-rendering cases). HB_TINY
-amalgamation compiled. No new compiler warnings were observed.
+the Latin and Devanagari samples. Amiri still has sparse boundaries because
+the prototype retains conservative script and attachment marking.
