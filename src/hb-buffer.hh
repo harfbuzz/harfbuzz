@@ -625,6 +625,13 @@ struct hb_buffer_t
 
   void clear_context (unsigned int side) { context_len[side] = 0; }
 
+  /* Both sides are stored nearest first. */
+  void swap_context ()
+  {
+    hb_swap (context[0], context[1]);
+    hb_swap (context_len[0], context_len[1]);
+  }
+
   HB_INTERNAL void sort (unsigned int start, unsigned int end, int(*compar)(const hb_glyph_info_t *, const hb_glyph_info_t *));
 
   bool messaging ()

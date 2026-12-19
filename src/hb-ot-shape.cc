@@ -38,6 +38,9 @@
 
 #include "hb-ot-shape.hh"
 #include "hb-ot-shaper.hh"
+#ifndef HB_NO_EMOJI_SEQUENCES
+#include "hb-ot-shaper-arabic-joining-list.hh"
+#endif
 #include "hb-ot-shape-fallback.hh"
 #include "hb-ot-shape-normalize.hh"
 
@@ -493,6 +496,15 @@ struct hb_ot_shape_context_t
 
 /* Prepare */
 
+#ifndef HB_NO_EMOJI_SEQUENCES
+static inline bool
+hb_is_emoji_zwj (const hb_buffer_t *buffer, unsigned i)
+{
+  return i + 1 < buffer->len &&
+	 _hb_unicode_is_emoji_Extended_Pictographic (buffer->info[i + 1].codepoint);
+}
+#endif
+
 static void
 hb_set_unicode_props (hb_buffer_t *buffer,
 		      hb_mask_t    global_mask)
@@ -543,8 +555,7 @@ hb_set_unicode_props (hb_buffer_t *buffer,
     else if (unlikely (_hb_glyph_info_is_zwj (&info[i])))
     {
       _hb_glyph_info_set_continuation (&info[i], buffer);
-      if (i + 1 < count &&
-	  _hb_unicode_is_emoji_Extended_Pictographic (info[i + 1].codepoint))
+      if (hb_is_emoji_zwj (buffer, i))
       {
 	i++;
 	info[i].mask = global_mask;
@@ -667,8 +678,20 @@ hb_ensure_native_direction (hb_buffer_t *buffer)
       (HB_DIRECTION_IS_VERTICAL   (direction) &&
        direction != HB_DIRECTION_TTB))
   {
+#ifndef HB_NO_EMOJI_SEQUENCES
+    /* In joining scripts a ZWJ must stay between its neighbors.  Keep
+     * the clusters we already formed, but reverse a non-emoji ZWJ on
+     * its own so it joins the same letters as it would in context. */
+    if ((buffer->scratch_flags & HB_BUFFER_SCRATCH_FLAG_HAS_DEFAULT_IGNORABLES) &&
+	has_arabic_joining (buffer->props.script))
+      for (unsigned i = 0; i < buffer->len; i++)
+	if (_hb_glyph_info_is_zwj (&buffer->info[i]) && !hb_is_emoji_zwj (buffer, i))
+	  _hb_glyph_info_clear_continuation (&buffer->info[i]);
+#endif
+
     _hb_ot_layout_reverse_graphemes (buffer);
     buffer->props.direction = HB_DIRECTION_REVERSE (buffer->props.direction);
+    buffer->swap_context ();
   }
 }
 
@@ -1254,6 +1277,8 @@ hb_ot_shape_internal (hb_ot_shape_context_t *c)
 
   _hb_buffer_deallocate_unicode_vars (c->buffer);
 
+  if (unlikely (c->buffer->props.direction != c->target_direction))
+    c->buffer->swap_context ();
   c->buffer->props.direction = c->target_direction;
 }
 
