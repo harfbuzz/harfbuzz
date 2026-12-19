@@ -109,6 +109,31 @@ hb_shape_plan_key_t::props_equal (const hb_shape_plan_key_t &other) const
   return hb_segment_properties_equal (&props, &other.props);
 }
 
+static inline bool
+is_global_feature (const hb_feature_t &f)
+{
+  return f.start == HB_FEATURE_GLOBAL_START && f.end == HB_FEATURE_GLOBAL_END;
+}
+
+static inline bool
+same_plan_feature (const hb_feature_t &a, const hb_feature_t &b)
+{
+  return a.tag == b.tag && a.value == b.value &&
+	 is_global_feature (a) == is_global_feature (b);
+}
+
+/* Consecutive ranges with the same setting need just one mask.  Shaping
+ * applies the original ranges, in order, when executing the plan. */
+static inline void
+advance_plan_feature (hb_array_t<const hb_feature_t> &features)
+{
+  const hb_feature_t &f = *features;
+  ++features;
+  if (!is_global_feature (f))
+    while (features && same_plan_feature (f, *features))
+      ++features;
+}
+
 bool
 hb_shape_plan_key_t::init (bool                           copy,
 			   hb_face_t                     *face,
@@ -121,23 +146,28 @@ hb_shape_plan_key_t::init (bool                           copy,
 			   const hb_shape_plan_t         *cached)
 {
   hb_feature_t *features = nullptr;
-  if (copy && num_user_features && !(features = (hb_feature_t *) hb_calloc (num_user_features, sizeof (hb_feature_t))))
-    goto bail;
-
-  this->num_user_features = num_user_features;
-  this->user_features = copy ? features : user_features;
   if (copy && num_user_features)
   {
-    hb_memcpy (features, user_features, num_user_features * sizeof (hb_feature_t));
-    /* Make start/end uniform to easier catch bugs. */
-    for (unsigned int i = 0; i < num_user_features; i++)
+    auto input = hb_array (user_features, num_user_features);
+    num_user_features = 0;
+    for (auto it = input; it; advance_plan_feature (it))
+      num_user_features++;
+    if (!(features = (hb_feature_t *) hb_calloc (num_user_features, sizeof (hb_feature_t))))
+      goto bail;
+
+    for (unsigned i = 0; i < num_user_features; i++)
     {
+      features[i] = *input;
+      advance_plan_feature (input);
+      /* Make start/end uniform to catch bugs more easily. */
       if (features[i].start != HB_FEATURE_GLOBAL_START)
 	features[i].start = 1;
       if (features[i].end   != HB_FEATURE_GLOBAL_END)
 	features[i].end   = 2;
     }
   }
+  this->num_user_features = num_user_features;
+  this->user_features = copy ? features : user_features;
   this->shaper_func = nullptr;
   this->shaper_name = nullptr;
 #ifndef HB_NO_OT_SHAPE
@@ -207,19 +237,17 @@ bail:
 bool
 hb_shape_plan_key_t::user_features_match (const hb_shape_plan_key_t *other)
 {
-  if (this->num_user_features != other->num_user_features)
+  /* The cached key already has one entry per run. */
+  if (num_user_features > other->num_user_features)
     return false;
+  auto input = hb_array (other->user_features, other->num_user_features);
   for (unsigned int i = 0; i < num_user_features; i++)
   {
-    if (this->user_features[i].tag   != other->user_features[i].tag   ||
-	this->user_features[i].value != other->user_features[i].value ||
-	(this->user_features[i].start == HB_FEATURE_GLOBAL_START &&
-	 this->user_features[i].end   == HB_FEATURE_GLOBAL_END) !=
-	(other->user_features[i].start == HB_FEATURE_GLOBAL_START &&
-	 other->user_features[i].end   == HB_FEATURE_GLOBAL_END))
+    if (!input || !same_plan_feature (user_features[i], *input))
       return false;
+    advance_plan_feature (input);
   }
-  return true;
+  return !input;
 }
 
 bool
