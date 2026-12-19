@@ -124,9 +124,49 @@ test_output_flag_ranges ()
       hb_always_assert (buffer->successful);
     }
 
-  buffer->max_ops = 0;
+  /* A contextual lookup after expansion spans the last two output
+   * glyphs and the next two inputs. Its end index is less than its start. */
+  buffer->cluster_level = HB_BUFFER_CLUSTER_LEVEL_MONOTONE_GRAPHEMES;
+  buffer->out_info[16].mask = buffer->out_info[17].mask = feature_mask;
+  buffer->max_ops = 4;
+  buffer->unsafe_to_break_from_outbuffer (16, 14);
+  hb_always_assert (buffer->successful && buffer->max_ops == 0);
+  hb_always_assert (buffer->out_info[16].mask == feature_mask);
+  hb_always_assert (buffer->out_info[17].mask == (feature_mask | flags));
+  hb_always_assert (buffer->info[12].mask == (feature_mask | flags));
+  hb_always_assert (buffer->info[13].mask == (feature_mask | flags));
+  hb_always_assert (buffer->info[14].mask == feature_mask);
+
   buffer->unsafe_to_break_in_outbuffer (15, 18);
   hb_always_assert (!buffer->successful);
+  hb_buffer_destroy (buffer);
+}
+
+static void
+test_long_flag_ranges ()
+{
+  hb_buffer_t *buffer = hb_buffer_create ();
+  buffer->flags = HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT;
+  for (unsigned i = 0; i < 258; i++)
+    hb_buffer_add (buffer, 'a', i);
+  hb_always_assert (buffer->successful);
+  buffer->clear_glyph_flags ();
+
+  /* A pair lookup can skip enough glyphs to span more than 255. */
+  buffer->unsafe_to_break (1, 257);
+  buffer->unsafe_to_concat (1, 257);
+  for (unsigned i = 0; i < buffer->len; i++)
+  {
+    hb_mask_t mask = buffer->info[i].mask & HB_GLYPH_FLAG_DEFINED;
+    hb_always_assert (bool (mask & HB_GLYPH_FLAG_UNSAFE_TO_BREAK) == (i > 1 && i < 257));
+    hb_always_assert (bool (mask & HB_GLYPH_FLAG_UNSAFE_TO_CONCAT) == (i >= 1 && i < 257));
+  }
+
+  buffer->clear_glyph_flags ();
+  buffer->max_ops = 255;
+  buffer->unsafe_to_concat (1, 257);
+  hb_always_assert (!buffer->successful);
+  hb_always_assert (!(buffer->info[1].mask & HB_GLYPH_FLAG_UNSAFE_TO_CONCAT));
   hb_buffer_destroy (buffer);
 }
 
@@ -135,5 +175,6 @@ main (int argc HB_UNUSED, char **argv HB_UNUSED)
 {
   test_cluster_flag_ranges ();
   test_output_flag_ranges ();
+  test_long_flag_ranges ();
   return 0;
 }
