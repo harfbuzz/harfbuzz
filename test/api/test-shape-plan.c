@@ -53,6 +53,69 @@ test_shape_plan_null_arguments (void)
 }
 
 static void
+test_shape_plan_cached_feature_ranges (void)
+{
+  hb_face_t *face = hb_test_open_font_file ("fonts/SourceSansPro-Regular.otf");
+  hb_segment_properties_t props = HB_SEGMENT_PROPERTIES_DEFAULT;
+  props.direction = HB_DIRECTION_LTR;
+  props.script = HB_SCRIPT_LATIN;
+  const char *shapers[] = {"ot", NULL};
+  const hb_tag_t smcp = HB_TAG ('s','m','c','p');
+  const hb_feature_t features[] = {
+    {smcp, 1, 0, 1},
+    {smcp, 1, 2, 3},
+    {smcp, 1, 4, HB_FEATURE_GLOBAL_END},
+  };
+  hb_shape_plan_t *one = hb_shape_plan_create_cached (face, &props, features, 1, shapers);
+  hb_shape_plan_t *many = hb_shape_plan_create_cached (face, &props, features, 3, shapers);
+  g_assert_true (one == many);
+
+  /* The shared plan still applies every range supplied at execution. */
+  hb_font_t *font = hb_font_create (face);
+  hb_buffer_t *buffer = hb_buffer_create ();
+  hb_buffer_set_segment_properties (buffer, &props);
+  hb_buffer_add_utf8 (buffer, "aaaaa", -1, 0, -1);
+  g_assert_true (hb_shape_plan_execute (many, font, buffer, features, 3));
+  g_assert_cmpuint (hb_buffer_get_length (buffer), ==, 5);
+  hb_glyph_info_t *info = hb_buffer_get_glyph_infos (buffer, NULL);
+  for (unsigned i = 0; i < 5; i++)
+    g_assert_cmpuint (info[i].codepoint, ==, i % 2 ? 28 : 1217); /* a and A.sc */
+  hb_buffer_destroy (buffer);
+  hb_font_destroy (font);
+
+  const hb_feature_t overrides[] = {
+    features[0], features[1],
+    {smcp, 1, HB_FEATURE_GLOBAL_START, HB_FEATURE_GLOBAL_END},
+    features[2],
+  };
+  hb_shape_plan_t *before = hb_shape_plan_create_cached (face, &props, overrides, 3, shapers);
+  hb_shape_plan_t *again = hb_shape_plan_create_cached (face, &props, overrides + 1, 2, shapers);
+  hb_shape_plan_t *after = hb_shape_plan_create_cached (face, &props, overrides + 2, 2, shapers);
+  g_assert_true (before == again);
+  g_assert_true (before != one);
+  g_assert_true (before != after);
+
+  const hb_feature_t different[] = {
+    {smcp, 0, 2, 3},
+    {HB_TAG ('k','e','r','n'), 1, 2, 3},
+  };
+  for (unsigned i = 0; i < G_N_ELEMENTS (different); i++)
+  {
+    const hb_feature_t pair[] = {features[0], different[i]};
+    hb_shape_plan_t *other = hb_shape_plan_create_cached (face, &props, pair, 2, shapers);
+    g_assert_true (other != one);
+    hb_shape_plan_destroy (other);
+  }
+
+  hb_shape_plan_destroy (after);
+  hb_shape_plan_destroy (again);
+  hb_shape_plan_destroy (before);
+  hb_shape_plan_destroy (many);
+  hb_shape_plan_destroy (one);
+  hb_face_destroy (face);
+}
+
+static void
 check_plan_languages (hb_face_t *face, const char *shaper,
 		      const char *first, const char *second, gboolean share)
 {
@@ -672,6 +735,7 @@ main (int argc, char **argv)
   hb_test_init (&argc, &argv);
 
   hb_test_add (test_shape_plan_null_arguments);
+  hb_test_add (test_shape_plan_cached_feature_ranges);
   hb_test_add (test_shape_plan_cached_languages);
 #ifndef HB_NO_AAT_SHAPE
   hb_test_add (test_shape_plan_cached_aat_languages);
