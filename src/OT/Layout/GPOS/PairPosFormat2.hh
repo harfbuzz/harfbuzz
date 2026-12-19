@@ -362,8 +362,8 @@ struct PairPosFormat2_4 : ValueBase
       buffer->unsafe_to_break (buffer->idx, skippy_iter.idx + 1);
     else
     boring:
-      if (!buffer->concat_overlap ())
-        buffer->unsafe_to_concat (buffer->idx, skippy_iter.idx + 1);
+      /* Changing the second glyph can enable kerning across skipped glyphs. */
+      buffer->unsafe_to_concat_on_failure (buffer->idx, buffer->concat_failure_end (skippy_iter.idx));
 
     if (len2)
     {

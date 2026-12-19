@@ -240,17 +240,18 @@ buffer_verify_unsafe_to_concat_overlap (hb_buffer_t *buffer,
   }
   if (boundaries.in_error ()) return false;
 
-  unsigned probes = 0;
+  /* Identical replacements consume no probes, so keep the text scan linear. */
+  unsigned probes = 0, text_start = 0;
   for (unsigned n = 1; n < boundaries.length && probes < 16; n++)
   {
     unsigned start = boundaries[n - 1], end = boundaries[n];
-    unsigned text_start = 0, text_end = 0;
     while (text_start < text_buffer->len && text_buffer->info[text_start].cluster < start)
       text_start++;
+    unsigned text_end = text_start;
     while (text_end < text_buffer->len && text_buffer->info[text_end].cluster < end)
       text_end++;
     if (text_start == text_end) continue;
-    for (unsigned side = 0; side < 2; side++)
+    for (unsigned side = 0; side < 2 && probes < 16; side++)
     {
       bool prefix = side == 0;
       if (prefix ? !text_start : text_end == text_buffer->len) continue;
@@ -267,16 +268,17 @@ buffer_verify_unsafe_to_concat_overlap (hb_buffer_t *buffer,
         hb_buffer_set_flags (b, hb_buffer_flags_t (b->flags & ~HB_BUFFER_FLAG_VERIFY));
         hb_buffer_set_segment_properties (b, &buffer->props);
       }
-      for (unsigned i = 0; i < text_buffer->len; i++)
-      {
-        hb_codepoint_t u = i == changed ? replacement : text_buffer->info[i].codepoint;
-        unsigned cluster = text_buffer->info[i].cluster;
-        hb_buffer_add (whole, u, cluster);
-        if (prefix ? i < text_end : i >= text_start)
-          hb_buffer_add (partial, u, cluster);
-      }
-      hb_buffer_set_content_type (partial, HB_BUFFER_CONTENT_TYPE_UNICODE);
-      hb_buffer_set_content_type (whole, HB_BUFFER_CONTENT_TYPE_UNICODE);
+
+      /* Preserve the run's original context. Only the cut end of the
+       * partial buffer should lose its context and BOT or EOT flag. */
+      hb_buffer_append (whole, text_buffer, 0, -1);
+      if (unlikely (!whole->successful)) return false;
+      whole->info[changed].codepoint = replacement;
+      hb_buffer_append (partial, whole, prefix ? 0 : text_start, prefix ? text_end : whole->len);
+      if (unlikely (!partial->successful)) return false;
+      partial->clear_context (prefix ? 1 : 0);
+      hb_buffer_flags_t cut_flag = prefix ? HB_BUFFER_FLAG_EOT : HB_BUFFER_FLAG_BOT;
+      hb_buffer_set_flags (partial, hb_buffer_flags_t (partial->flags & ~cut_flag));
       if (!hb_shape_full (font, partial, features, num_features, shapers) ||
           !hb_shape_full (font, whole, features, num_features, shapers))
         return false;

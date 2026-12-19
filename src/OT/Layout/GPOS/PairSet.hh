@@ -203,9 +203,9 @@ struct PairSet : ValueBase
 
       if (applied_first || applied_second)
         buffer->unsafe_to_break (buffer->idx, pos + 1);
-      else if (!buffer->concat_overlap ())
-        /* Even a zero-valued pair record is a concat hazard. */
-        buffer->unsafe_to_concat (buffer->idx, pos + 1);
+      else
+        /* Changing the second glyph can enable kerning across skipped glyphs. */
+        buffer->unsafe_to_concat_on_failure (buffer->idx, buffer->concat_failure_end (pos));
 
       if (len2)
       {
