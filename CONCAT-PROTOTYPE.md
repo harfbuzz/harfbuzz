@@ -86,12 +86,15 @@ this mode. Mode 0 uses the existing semantics.
 
 ## Validation
 
-`--verify` selects a separate overlap check instead of the existing unrelated
-fragment-concatenation test. It changes a character outside an unchanged
-segment, reshapes through that segment, and compares the splice with complete
-reshaping, in both directions. It preserves the original context at the
-run edges and clears context at the cut. It probes up to 16 eligible
-mutations per run. These checks provide regression coverage.
+In overlap mode, `--verify` performs two checks for monotone clusters.
+First it splits the run at every clear concat boundary, shapes the pieces
+independently and compares the reassembled glyphs, clusters and positions
+with the original run. This also covers a run with only one clear cut.
+
+Then it changes a character beside an unchanged segment, reshapes through
+that segment and compares each permitted splice with full reshaping.
+It tries edits on both sides, with a limit of 16 probes per run. Both
+checks preserve context at the original run edges and remove it at cuts.
 
 The synthetic font and its fontTools generator are in
 `test/shape/data/in-house/fonts/unsafe-to-concat-overlap.*`. Shape regressions
