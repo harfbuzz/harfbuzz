@@ -234,12 +234,25 @@ static void _hb_ft_hb_font_changed (hb_font_t *font, FT_Face ft_face)
     FT_Fixed *ft_coords = (FT_Fixed *) hb_calloc (num_coords, sizeof (FT_Fixed));
     if (ft_coords)
     {
-      /* Within 16.16, which is what FreeType takes it for and all that
-       * FT_Fixed holds where long is 32 bits.  FreeType then brings it
-       * into the range of the axis. */
-      for (unsigned int i = 0; i < num_coords; i++)
+#ifdef HAVE_FT_SET_VAR_BLEND_COORDINATES
+      /* hb_font_set_var_coords_normalized() leaves all design coordinates
+       * as NaN.  Pass the normalized coordinates in 16.16 instead of 2.14. */
+      if (hb_all (hb_array (coords, num_coords), [] (float v) { return std::isnan (v); }))
+      {
+	for (unsigned int i = 0; i < num_coords; i++)
+	  ft_coords[i] = hb_clamp (font->coords[i], -(1<<14), +(1<<14)) * 4;
+	FT_Set_Var_Blend_Coordinates (ft_face, num_coords, ft_coords);
+      }
+      else
+#endif
+      {
+	/* Within 16.16, which is what FreeType takes it for and all that
+	 * FT_Fixed holds where long is 32 bits.  FreeType then brings it
+	 * into the range of the axis. */
+	for (unsigned int i = 0; i < num_coords; i++)
 	  ft_coords[i] = hb_clamp_to<int32_t> (coords[i] * 65536.f);
-      FT_Set_Var_Design_Coordinates (ft_face, num_coords, ft_coords);
+	FT_Set_Var_Design_Coordinates (ft_face, num_coords, ft_coords);
+      }
       hb_free (ft_coords);
     }
   }
