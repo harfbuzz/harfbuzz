@@ -193,6 +193,7 @@ test_buffer_create_similar (void)
 
   hb_buffer_set_flags (b, HB_BUFFER_FLAG_BOT | HB_BUFFER_FLAG_EOT);
   hb_buffer_set_cluster_level (b, HB_BUFFER_CLUSTER_LEVEL_CHARACTERS);
+  hb_buffer_set_unsafe_to_concat_mode (b, HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLAP);
   hb_buffer_set_replacement_codepoint (b, 0x25CCu);
   hb_buffer_set_invisible_glyph (b, 3);
   hb_buffer_set_not_found_glyph (b, 4);
@@ -209,6 +210,7 @@ test_buffer_create_similar (void)
   g_assert_true (hb_buffer_get_unicode_funcs (similar) == ufuncs);
   g_assert_true (hb_buffer_get_flags (similar) == (HB_BUFFER_FLAG_BOT | HB_BUFFER_FLAG_EOT));
   g_assert_true (hb_buffer_get_cluster_level (similar) == HB_BUFFER_CLUSTER_LEVEL_CHARACTERS);
+  g_assert_cmpint (hb_buffer_get_unsafe_to_concat_mode (similar), ==, HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLAP);
   g_assert_cmphex (hb_buffer_get_replacement_codepoint (similar), ==, 0x25CCu);
   g_assert_cmphex (hb_buffer_get_invisible_glyph (similar), ==, 3);
   g_assert_cmphex (hb_buffer_get_not_found_glyph (similar), ==, 4);
@@ -222,6 +224,7 @@ test_buffer_create_similar (void)
   g_assert_true (hb_buffer_get_unicode_funcs (b) == ufuncs);
   g_assert_true (hb_buffer_get_flags (b) == (HB_BUFFER_FLAG_BOT | HB_BUFFER_FLAG_EOT));
   g_assert_true (hb_buffer_get_cluster_level (b) == HB_BUFFER_CLUSTER_LEVEL_CHARACTERS);
+  g_assert_cmpint (hb_buffer_get_unsafe_to_concat_mode (b), ==, HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLAP);
   g_assert_cmphex (hb_buffer_get_replacement_codepoint (b), ==, 0x25CCu);
   g_assert_cmphex (hb_buffer_get_invisible_glyph (b), ==, 3);
   g_assert_cmphex (hb_buffer_get_not_found_glyph (b), ==, 4);
@@ -236,6 +239,7 @@ test_buffer_create_similar (void)
   g_assert_true (hb_buffer_get_unicode_funcs (b) == hb_unicode_funcs_get_default ());
   g_assert_true (hb_buffer_get_flags (b) == HB_BUFFER_FLAG_DEFAULT);
   g_assert_true (hb_buffer_get_cluster_level (b) == HB_BUFFER_CLUSTER_LEVEL_DEFAULT);
+  g_assert_cmpint (hb_buffer_get_unsafe_to_concat_mode (b), ==, HB_BUFFER_UNSAFE_TO_CONCAT_MODE_DEFAULT);
   g_assert_cmphex (hb_buffer_get_replacement_codepoint (b), ==, HB_BUFFER_REPLACEMENT_CODEPOINT_DEFAULT);
   g_assert_cmphex (hb_buffer_get_invisible_glyph (b), ==, 0);
   g_assert_cmphex (hb_buffer_get_not_found_glyph (b), ==, 0);

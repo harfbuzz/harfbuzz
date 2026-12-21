@@ -78,6 +78,7 @@ struct hb_buffer_t
   hb_unicode_funcs_t *unicode; /* Unicode functions */
   hb_buffer_flags_t flags; /* BOT / EOT / etc. */
   hb_buffer_cluster_level_t cluster_level;
+  hb_buffer_unsafe_to_concat_mode_t unsafe_to_concat_mode;
   hb_codepoint_t replacement; /* U+FFFD or something else. */
   hb_codepoint_t invisible; /* 0 or something else. */
   hb_codepoint_t not_found; /* 0 or something else. */
@@ -536,6 +537,24 @@ struct hb_buffer_t
 		      start, end,
 		      true);
   }
+  bool concat_overlap () const
+  { return unsafe_to_concat_mode == HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLAP; }
+
+  /* End of the matched prefix when the glyph at i mismatches. */
+  unsigned concat_failure_end (unsigned i) const
+  { return i + !concat_overlap (); }
+
+  /* The endpoints exclude the mismatched glyph in overlap mode. Script
+   * shapers keep using the conservative unsafe_to_concat() helpers. */
+  void unsafe_to_concat_on_failure (unsigned start, unsigned end,
+                                   bool from_out_buffer = false)
+  {
+    if (likely ((flags & HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT) == 0))
+      return;
+    _set_glyph_flags (HB_GLYPH_FLAG_UNSAFE_TO_CONCAT, start, end,
+                      concat_overlap (), from_out_buffer);
+  }
+
   void safe_to_insert_tatweel (unsigned int start = 0, unsigned int end = -1)
   {
     if ((flags & HB_BUFFER_FLAG_PRODUCE_SAFE_TO_INSERT_TATWEEL) == 0)

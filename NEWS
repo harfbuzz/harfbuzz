@@ -1,3 +1,8 @@
+Overview of changes leading to REPLACEME
+=======================================
+- Add a buffer unsafe-to-concat mode for incremental shaping with unchanged
+  overlap, reusing the existing glyph flag. The default mode is unchanged.
+
 Overview of changes leading to 15.2.0
 Friday, November 20, 2026
 =====================================
