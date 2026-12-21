@@ -32,7 +32,12 @@
 
 #include <math.h>
 
-#if defined(_M_ARM64) || defined(__aarch64__)
+/* NEON paths are only correct on little-endian targets.
+ * _M_ARM64 (MSVC/Windows) is always little-endian.
+ * __aarch64__ (GCC/Clang) may be big-endian; guard with __BYTE_ORDER__. */
+#if defined(_M_ARM64) || (defined(__aarch64__) && defined(__BYTE_ORDER__) && \
+                          __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+#  define HB_RASTER_NEON 1
 #  include <arm_neon.h>
 #endif
 
@@ -140,7 +145,7 @@ ensure_initialized (hb_raster_paint_t *c)
     {
       hb_raster_pixel_t *row =
 	(hb_raster_pixel_t *) (buf + (size_t) y * ext.stride);
-#if defined(_M_ARM64) || defined(__aarch64__)
+#if HB_RASTER_NEON
       /* NEON: fill 4 pixels (16 bytes) per iteration using a constant vector. */
       unsigned x = 0;
       uint32x4_t bg_v = vdupq_n_u32 (bg);
@@ -926,7 +931,7 @@ hb_raster_paint_solid (hb_raster_paint_t *c,
   }
   else
   {
-#if defined(_M_ARM64) || defined(__aarch64__)
+#if HB_RASTER_NEON
     /* NEON: SRC_OVER 4 BGRA32 pixels per iteration with a constant source.
      * Formula: result = div255(dst * (255 - src_alpha)) + src
      * div255(x) = (x + 255) >> 8  (same as scalar hb_raster_div255). */
