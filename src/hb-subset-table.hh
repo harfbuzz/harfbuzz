@@ -34,16 +34,17 @@
 #include "hb-repacker.hh"
 
 
-template<typename TableType>
+template<typename TableType, typename... State>
 static bool
 _hb_subset_table_try (const TableType *table,
 		      hb_vector_t<char>* buf,
-		      hb_subset_context_t* c /* OUT */)
+		      hb_subset_context_t* c /* OUT */,
+		      State&&... state)
 {
   c->serializer->start_serialize ();
   if (c->serializer->in_error ()) return false;
 
-  bool needed = table->subset (c);
+  bool needed = table->subset (c, state...);
   if (!c->serializer->ran_out_of_room ())
   {
     c->serializer->end_serialize ();
@@ -71,7 +72,7 @@ _hb_subset_table_try (const TableType *table,
   }
 
   c->serializer->reset (buf->arrayZ, buf->allocated);
-  return _hb_subset_table_try (table, buf, c);
+  return _hb_subset_table_try (table, buf, c, std::forward<State> (state)...);
 }
 
 static HB_UNUSED unsigned
@@ -131,7 +132,7 @@ _hb_subset_repack (hb_tag_t tag, const hb_serialize_context_t& c)
   return result;
 }
 
-template<typename TableType>
+template<typename TableType, typename... State>
 static bool
 _hb_subset_table (hb_subset_plan_t *plan, hb_vector_t<char> &buf)
 {
@@ -160,7 +161,8 @@ _hb_subset_table (hb_subset_plan_t *plan, hb_vector_t<char> &buf)
   hb_serialize_context_t serializer (buf.arrayZ, buf.allocated);
   {
     hb_subset_context_t c (blob, plan, &serializer, tag);
-    needed = _hb_subset_table_try (table, &buf, &c);
+    /* Keep table-specific state alive across serialization retries. */
+    needed = _hb_subset_table_try (table, &buf, &c, State ()...);
   }
 
   if (serializer.in_error () && !serializer.only_offset_overflow ())
