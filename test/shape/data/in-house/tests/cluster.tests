@@ -20,3 +20,9 @@
 ../fonts/70378f918c2748079028be3fa2ee6b1aa73488ff.ttf;--script=latn --direction=rtl --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+05BC,U+FB2A;[1=1+500#3|3=1+0#3|2=0+0#2]
 ../fonts/70378f918c2748079028be3fa2ee6b1aa73488ff.ttf;--script=latn --direction=rtl --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+05BC,U+FB2A,U+FB2A;[4=2+500|1=1+500#3|3=1+0#3|2=0+0#2]
 ../fonts/70378f918c2748079028be3fa2ee6b1aa73488ff.ttf;--script=latn --direction=rtl --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+FB2A,U+05BC;[1=0+500|3=0+0|2=0+0]
+
+# The flagged glyph moves to another cluster or is deleted; the rest of its
+# cluster keeps the flags.
+../fonts/1c2fb74c1b2aa173262734c1f616148f1648cfd6.ttf;--script=beng --direction=ltr --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0995,U+09CD,U+09B0,U+FE0E;[7=0+643|1=2+0#3]
+../fonts/1c2fb74c1b2aa173262734c1f616148f1648cfd6.ttf;--script=beng --direction=ltr --show-flags --unsafe-to-concat --remove-default-ignorables --no-glyph-names --font-funcs=ot;U+09CD,U+200C,U+09BF,U+09CD;[5=0+0#2|0=1+800#3|5=1+0#3]
+../fonts/1c2fb74c1b2aa173262734c1f616148f1648cfd6.ttf;--script=beng --direction=rtl --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+200D,U+09BF,U+0020,U+09BF;[1=2+213#3|0=0+800#2|0=0+800#2|1=0+0#2]

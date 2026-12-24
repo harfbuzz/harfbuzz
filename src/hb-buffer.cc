@@ -592,6 +592,76 @@ hb_buffer_t::set_masks (hb_mask_t    value,
     info[i].mask = (info[i].mask & not_mask) | value;
 }
 
+/* Glyphs start..end are about to move to cluster.  If clusters are out of
+ * order, some glyphs of the clusters they leave, which are up to max_cluster,
+ * can be staying behind nearby.  Pass the glyph flags on to those. */
+void
+hb_buffer_t::_pass_cluster_flags (bool from_out_buffer,
+				  unsigned int start, unsigned int end,
+				  unsigned int cluster, unsigned int max_cluster)
+{
+  /* Index the out-buffer and the rest of the buffer as one. */
+  unsigned int in_start = have_output ? idx : 0;
+  unsigned int out_count = have_output ? out_len : 0;
+  unsigned int count = out_count + (len - in_start);
+  auto at = [&] (unsigned int i) -> hb_glyph_info_t &
+  { return i < out_count ? out_info[i] : info[in_start + (i - out_count)]; };
+
+  if (!from_out_buffer)
+  {
+    if (unlikely (start < in_start)) return;
+    start += out_count - in_start;
+    end += out_count - in_start;
+  }
+
+  /* The caller moves all of the clusters at the edges. */
+  unsigned int edge = at (start).cluster;
+  if (edge != cluster)
+    while (start && at (start - 1).cluster == edge)
+      start--;
+  edge = at (end - 1).cluster;
+  if (edge != cluster)
+    while (end < count && at (end).cluster == edge)
+      end++;
+
+  auto in_range = [&] (unsigned int i)
+  { return cluster <= at (i).cluster && at (i).cluster <= max_cluster; };
+
+  if (!(start && in_range (start - 1)) &&
+      !(end < count && in_range (end)))
+    return;
+
+  hb_mask_t flags = 0;
+  for (unsigned int i = start; i < end; i++)
+    if (at (i).cluster != cluster)
+      flags |= at (i).mask;
+  if (!(flags & HB_GLYPH_FLAG_DEFINED))
+    return;
+
+  auto pass = [&] (unsigned int i)
+  {
+    hb_glyph_info_t &inf = at (i);
+    if (inf.cluster == cluster)
+      return;
+    max_ops -= end - start;
+    if (unlikely (max_ops < 0))
+    {
+      successful = false;
+      return;
+    }
+    for (unsigned int j = start; j < end; j++)
+      if (at (j).cluster == inf.cluster)
+	inf.mask |= at (j).mask & HB_GLYPH_FLAG_DEFINED;
+  };
+
+  /* Don't look too far, as cluster itself can be long. */
+  unsigned int limit = start - hb_min (start, (unsigned) HB_MAX_CONTEXT_LENGTH);
+  for (unsigned int i = start; i > limit && in_range (i - 1) && likely (successful); i--)
+    pass (i - 1);
+  limit = end + hb_min (count - end, (unsigned) HB_MAX_CONTEXT_LENGTH);
+  for (unsigned int i = end; i < limit && in_range (i) && likely (successful); i++)
+    pass (i);
+}
 void
 hb_buffer_t::merge_clusters_impl (unsigned int start,
 				  unsigned int end)
@@ -601,9 +671,13 @@ hb_buffer_t::merge_clusters_impl (unsigned int start,
     return;
 
   unsigned int cluster = info[start].cluster;
+  unsigned int max_cluster = cluster;
 
   for (unsigned int i = start + 1; i < end; i++)
+  {
     cluster = hb_min (cluster, info[i].cluster);
+    max_cluster = hb_max (max_cluster, info[i].cluster);
+  }
 
   /* Extend end */
   if (cluster != info[end - 1].cluster)
@@ -614,6 +688,17 @@ hb_buffer_t::merge_clusters_impl (unsigned int start,
   if (cluster != info[start].cluster)
     while (idx < start && info[start - 1].cluster == info[start].cluster)
       start--;
+
+  if (cluster != max_cluster)
+  {
+    auto in_range = [&] (const hb_glyph_info_t &inf)
+    { return cluster <= inf.cluster && inf.cluster <= max_cluster; };
+
+    if (unlikely ((end < len && in_range (info[end])) ||
+		  (idx < start ? in_range (info[start - 1]) :
+		   out_len && in_range (out_info[out_len - 1]))))
+      _pass_cluster_flags (false, start, end, cluster, max_cluster);
+  }
 
   /* If we hit the start of buffer, continue in out-buffer. */
   unsigned int j = out_len;
@@ -638,9 +723,13 @@ hb_buffer_t::merge_out_clusters_impl (unsigned int start,
     return;
 
   unsigned int cluster = out_info[start].cluster;
+  unsigned int max_cluster = cluster;
 
   for (unsigned int i = start + 1; i < end; i++)
+  {
     cluster = hb_min (cluster, out_info[i].cluster);
+    max_cluster = hb_max (max_cluster, out_info[i].cluster);
+  }
 
   /* Extend start */
   if (cluster != out_info[start].cluster)
@@ -651,6 +740,17 @@ hb_buffer_t::merge_out_clusters_impl (unsigned int start,
   if (cluster != out_info[end - 1].cluster)
     while (end < out_len && out_info[end - 1].cluster == out_info[end].cluster)
       end++;
+
+  if (cluster != max_cluster)
+  {
+    auto in_range = [&] (const hb_glyph_info_t &inf)
+    { return cluster <= inf.cluster && inf.cluster <= max_cluster; };
+
+    if (unlikely ((start && in_range (out_info[start - 1])) ||
+		  (end < out_len ? in_range (out_info[end]) :
+		   idx < len && in_range (info[idx]))))
+      _pass_cluster_flags (true, start, end, cluster, max_cluster);
+  }
 
   /* If we hit the end of out-buffer, continue in buffer. */
   unsigned int j = idx;
@@ -687,10 +787,17 @@ hb_buffer_t::delete_glyph ()
   /* The logic here is duplicated in hb_ot_hide_default_ignorables(). */
 
   unsigned int cluster = info[idx].cluster;
-  if ((idx + 1 < len && cluster == info[idx + 1].cluster) ||
-      (out_len && cluster == out_info[out_len - 1].cluster))
+  unsigned int flags = info[idx].mask & HB_GLYPH_FLAG_DEFINED;
+  if (idx + 1 < len && cluster == info[idx + 1].cluster)
   {
-    /* Cluster survives; do nothing. */
+    /* Cluster survives; keep its flags. */
+    info[idx + 1].mask |= flags;
+    goto done;
+  }
+  if (out_len && cluster == out_info[out_len - 1].cluster)
+  {
+    /* Cluster survives; keep its flags. */
+    out_info[out_len - 1].mask |= flags;
     goto done;
   }
 
@@ -738,11 +845,18 @@ hb_buffer_t::delete_glyphs_inplace (bool (*filter) (const hb_glyph_info_t *info)
        * Same logic as delete_glyph(), but for in-place removal. */
 
       unsigned int cluster = info[i].cluster;
+      unsigned int flags = info[i].mask & HB_GLYPH_FLAG_DEFINED;
       if (i + 1 < count && cluster == info[i + 1].cluster)
-	continue; /* Cluster survives; do nothing. */
+      {
+	info[i + 1].mask |= flags; /* Cluster survives; keep its flags. */
+	continue;
+      }
 
       if (j)
       {
+	if (cluster == info[j - 1].cluster)
+	  info[j - 1].mask |= flags; /* Cluster survives; keep its flags. */
+
 	/* Merge cluster backward. */
 	if (cluster < info[j - 1].cluster && likely (successful))
 	{
