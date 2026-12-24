@@ -1,1 +1,3 @@
 ../fonts/a5baedaf2c0f467d6a08701309a177dbd7e6156d.ttf;;U+0061,U+0062;[gid1=0@-100,0+1014|gid2=1+1149]
+# A list that ends before the stack does, at the end of the subtable.
+../fonts/16bc3e18d63b187154175a061b865e2b5ab92209.ttf;--font-funcs=ot;U+0061,U+0062,U+0063;[a=0+510|b=1@300,0+820|c=2+530]
