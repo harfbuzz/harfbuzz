@@ -102,7 +102,11 @@ hb_syllabic_insert_dotted_circles (hb_font_t *font,
       (void) buffer->output_info (ginfo);
     }
     else
+    {
+      /* Serials repeat; remember every syllable, not just the broken ones. */
+      last_syllable = syllable;
       (void) buffer->next_glyph ();
+    }
   }
   buffer->sync ();
 
