@@ -4928,13 +4928,15 @@ static inline bool chain_context_apply_lookup (hb_ot_apply_context_t *c,
   if (unlikely (!c->buffer->successful)) return false;
 
   unsigned start_index = c->buffer->out_len;
-  unsigned end_index = c->buffer->idx;
   unsigned match_end = 0;
   bool ret = true;
-  if (!(match_input (c,
-		     inputCount, input,
-		     lookup_context.funcs.match[1], lookup_context.match_data[1],
-		     &match_end) && (end_index = match_end)
+  bool matched = match_input (c,
+			      inputCount, input,
+			      lookup_context.funcs.match[1], lookup_context.match_data[1],
+			      &match_end);
+  /* If the input failed to match, this is how far it looked. */
+  unsigned end_index = match_end;
+  if (!(matched
        && match_lookahead (c,
 			   lookaheadCount, lookahead,
 			   lookup_context.funcs.match[2], lookup_context.match_data[2],
