@@ -195,6 +195,10 @@ preprocess_text_hangul (const hb_ot_shape_plan_t *plan HB_UNUSED,
    *   decompose.
    */
 
+  /* A V or T at the start would join a syllable at the end of preceding text. */
+  if (buffer->len && (isV (buffer->info[0].codepoint) || isT (buffer->info[0].codepoint)))
+    buffer->unsafe_to_concat (0, 1);
+
   buffer->clear_output ();
   unsigned int start = 0, end = 0; /* Extent of most recently seen syllable;
 				    * valid only if start < end
