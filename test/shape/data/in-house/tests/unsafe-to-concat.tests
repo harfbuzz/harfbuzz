@@ -56,3 +56,20 @@
 ../fonts/7e14e7883ed152baa158b80e207b66114c823a8b.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --script=hang;U+11A8;[0=0+1000#2]
 ../fonts/7e14e7883ed152baa158b80e207b66114c823a8b.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --script=hang;U+1100;[0=0+1000]
 ../fonts/7e14e7883ed152baa158b80e207b66114c823a8b.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --script=hang;U+AC00;[0=0+1000]
+
+# Syllables that would grow if joined with other text; the third does not.
+../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0915,U+094D,U+0020,U+0915;[6=0+560|7=0+570|2=2+520#2|6=3+560]
+../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0915,U+094D,U+200D,U+0020,U+0915;[6=0+560|7=0+570|2=0+0|2=3+520#2|6=4+560]
+../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0915,U+200D,U+0020,U+0915;[6=0+560|2=0+0|2=2+520|6=3+560]
+../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0915,U+0902,U+0020,U+200C,U+0915;[6=0+560|8=0+580|2=2+520|2=3+0#2|6=4+560]
+../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0D15,U+0D4E,U+0020,U+0D15;[9=0+590|5=1+550|11=1+610|2=2+520#2|9=3+590]
+../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+1780,U+17D2,U+0020,U+179A;[12=0+620|14=0+640|2=2+520#2|13=3+630]
+../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+1000,U+1039,U+0020,U+1000;[15=0+650|16=0@-660,0+0|2=2+520#2|15=3+650]
+../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+A98F,U+A9C0,U+0020,U+A98F;[17=0+670|18=0+680|2=2+520#2|17=3+670]
+../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+A98F,U+A9C0,U+200D,U+0020,U+A98F;[17=0+670|18=0+680|2=0+0|2=3+520#2|17=4+670]
+../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+A98F,U+0020,U+200C,U+A98F;[17=0+670|2=1+520|5=2+550#2|2=2+0#2|17=3+670]
+../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+13000,U+13430,U+0020,U+13000;[19=0+690|20=1+700#3|2=2+520#2|19=3+690]
+../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+13000,U+0020,U+13430,U+13000;[19=0+690|2=1+520|20=2+700#2|19=3+690#2]
+# Likewise with text before the start.
+../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+200C,U+0915;[2=0+0#2|6=1+560]
+../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+13430,U+13000;[20=0+700#2|19=1+690#2]

@@ -58,6 +58,31 @@ hb_syllabic_record_cut (hb_buffer_t *buffer,
     hb_syllabic_record_cut_slow (buffer, start, end);
 }
 
+/* Flag the internal cluster boundary before a syllable in shaping order.
+ * When the run was reversed the preceding glyph carries it in input order. */
+static inline void
+hb_syllabic_unsafe_to_concat_before (const hb_ot_shape_plan_t *plan,
+				     hb_buffer_t *buffer,
+				     unsigned int start)
+{
+  if (!start || buffer->info[start - 1].cluster == buffer->info[start].cluster)
+    return;
+
+  unsigned int i = plan->props.direction == buffer->props.direction ? start : start - 1;
+  buffer->unsafe_to_concat (i, i + 1);
+}
+
+/* Next to other text, a syllable that ends in one of the open_end categories
+ * can take in what follows it, and one that starts with one of open_start can
+ * become part of what precedes it.  Flag the boundaries of such syllables.
+ * Characters of skipped_category at the end are looked through. */
+HB_INTERNAL void
+hb_syllabic_flag_open_syllables (const hb_ot_shape_plan_t *plan,
+				 hb_buffer_t *buffer,
+				 uint64_t open_end,
+				 uint64_t open_start,
+				 int skipped_category = -1);
+
 HB_INTERNAL bool
 hb_syllabic_clear_var (const hb_ot_shape_plan_t *plan,
 		       hb_font_t *font,

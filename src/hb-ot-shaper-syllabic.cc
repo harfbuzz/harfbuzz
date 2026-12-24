@@ -161,6 +161,43 @@ hb_syllabic_record_cut_slow (hb_buffer_t *buffer,
   }
 }
 
+void
+hb_syllabic_flag_open_syllables (const hb_ot_shape_plan_t *plan,
+				 hb_buffer_t *buffer,
+				 uint64_t open_end,
+				 uint64_t open_start,
+				 int skipped_category)
+{
+  if (likely (!(buffer->flags & HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT)))
+    return;
+
+  const hb_glyph_info_t *info = buffer->info;
+  unsigned int last_start = 0;
+  foreach_syllable (buffer, start, end)
+  {
+    bool open = FLAG64_UNSAFE (info[start].ot_shaper_var_u8_category ()) & open_start;
+    if (!start)
+    {
+      /* Text before the buffer.  There is no position for text after it. */
+      if (open && plan->props.direction == buffer->props.direction)
+	buffer->unsafe_to_concat (0, 1);
+      continue;
+    }
+
+    if (!open)
+    {
+      unsigned int i = start - 1;
+      while (i > last_start && info[i].ot_shaper_var_u8_category () == skipped_category)
+	i--;
+      open = FLAG64_UNSAFE (info[i].ot_shaper_var_u8_category ()) & open_end;
+    }
+    if (open)
+      hb_syllabic_unsafe_to_concat_before (plan, buffer, start);
+
+    last_start = start;
+  }
+}
+
 HB_INTERNAL bool
 hb_syllabic_clear_var (const hb_ot_shape_plan_t *plan,
 		       hb_font_t *font,
