@@ -730,6 +730,11 @@ hb_ensure_native_direction (hb_buffer_t *buffer)
       (HB_DIRECTION_IS_VERTICAL   (direction) &&
        direction != HB_DIRECTION_TTB))
   {
+    /* A mark that starts the text will follow the next grapheme, and can
+     * change how that is normalized. */
+    if (buffer->len && unlikely (_hb_glyph_info_is_unicode_mark (&buffer->info[0])))
+      buffer->unsafe_to_break (0, buffer->group_end (0, _hb_grapheme_group_func) + 1);
+
     _hb_ot_layout_reverse_graphemes (buffer);
     buffer->props.direction = HB_DIRECTION_REVERSE (buffer->props.direction);
     buffer->swap_context ();
