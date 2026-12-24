@@ -218,11 +218,11 @@ struct hb_aat_apply_context_t :
       buffer_glyph_set->add_array (glyphs, count);
     for (unsigned int i = 0; i < count; i++)
     {
-      bool at_end_of_text = buffer->idx == buffer->len;
-      if (at_end_of_text)
-	if (unlikely (!buffer->output_glyph (glyphs[i]))) return false;
+      /* The new glyph starts as a copy of the current one, or of the previous
+       * one at the end of text.  Only the copy should change. */
+      if (unlikely (!buffer->output_glyph (glyphs[i]))) return false;
 
-      hb_glyph_info_t &info = at_end_of_text ? buffer->prev () : buffer->cur ();
+      hb_glyph_info_t &info = buffer->prev ();
       if (glyphs[i] == DELETED_GLYPH)
       {
         buffer->scratch_flags |= HB_BUFFER_SCRATCH_FLAG_AAT_HAS_DELETED;
@@ -230,14 +230,13 @@ struct hb_aat_apply_context_t :
       }
       else
       {
+	_hb_glyph_info_clear_aat_deleted (&info);
 #ifndef HB_NO_OT_LAYOUT
 	if (has_glyph_classes)
 	  _hb_glyph_info_set_glyph_props (&info,
 					  gdef.get_glyph_props (glyphs[i]));
 #endif
       }
-      if (!at_end_of_text)
-	if (unlikely (!buffer->output_glyph (glyphs[i]))) return false;
     }
     return true;
   }
@@ -249,6 +248,8 @@ struct hb_aat_apply_context_t :
       buffer->scratch_flags |= HB_BUFFER_SCRATCH_FLAG_AAT_HAS_DELETED;
       _hb_glyph_info_set_aat_deleted (&buffer->cur());
     }
+    else
+      _hb_glyph_info_clear_aat_deleted (&buffer->cur());
 
     if (likely (using_buffer_glyph_set))
       buffer_glyph_set->add (glyph);
@@ -277,6 +278,8 @@ struct hb_aat_apply_context_t :
       buffer->scratch_flags |= HB_BUFFER_SCRATCH_FLAG_AAT_HAS_DELETED;
       _hb_glyph_info_set_aat_deleted (&buffer->info[i]);
     }
+    else
+      _hb_glyph_info_clear_aat_deleted (&buffer->info[i]);
     if (likely (using_buffer_glyph_set))
       buffer_glyph_set->add (glyph);
 #ifndef HB_NO_OT_LAYOUT

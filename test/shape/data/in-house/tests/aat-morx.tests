@@ -37,3 +37,11 @@
 # A glyph that the class table does not list starts the state machine.
 ../fonts/7b612797fb7c98426db828c0597a1c2723612f79.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0061,U+0062;[1=0+600#2|4=1+900#3]
 ../fonts/7b612797fb7c98426db828c0597a1c2723612f79.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0063,U+0062;[3=0+800#2|2=1+700#2]
+
+# Inserting a glyph does not change the glyph after it.
+../fonts/e6185e88b04432fbf373594d5971686bb7dd698d.ttf;--direction=ttb --script=Latn --font-funcs=ot;U+0073,U+0BCD;[.notdef=0@-300,-977+0,-1240|dottedcircle=0@-281,-883+0,-1240|pulli-tamil=0@0,-1365+0]
+../fonts/34efd67265fe0faed7ab082c9887193f6225bd44.ttf;--no-glyph-names --font-funcs=ot;U+0061,U+0062,U+0063;[1=0+510|2=1+520|3=2+530]
+# Glyphs inserted next to a deleted one, or replacing it, are not deleted.
+../fonts/0198f634f641eb094141400dd6d251804e767997.ttf;--no-glyph-names --font-funcs=ot;U+0061,U+0062,U+0063;[1=0+510|4=1+540|3=2+530|5=2+550]
+../fonts/0198f634f641eb094141400dd6d251804e767997.ttf;--no-glyph-names --font-funcs=ot;U+0061,U+0067;[1=0+510|6=1+560|7=1+570|5=1+550]
+../fonts/aac3b5d7e1bda6d7aca7ac30d54a2d05218ca68a.ttf;--no-glyph-names --font-funcs=ot;U+0061,U+0062,U+0063;[1=0+510|4=1+540|3=2+530]
