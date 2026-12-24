@@ -3,3 +3,16 @@
 ../fonts/b082211be29a3e2cf91f0fd43497e40b2a27b344.ttf;--direction=ltr --script=arab;U+06DD,U+0661,U+0662,U+0628;[uni06DD=0+1279|uni0661=1+585|uni0662=2+585|uni0628=3+926]
 ../fonts/3b791518a9ba89675df02f1eefbc9026a50648a6.ttf;--direction=ltr --script=arab;U+06DD,U+0661,U+0662,U+0663;[AyahEnd.alt3=0+1724|OneArabic.encl=0@-1143,444+0|TwoArabic.encl=0@-864,444+0|ThreeArabic.encl=0@-584,444+0]
 ../fonts/3b791518a9ba89675df02f1eefbc9026a50648a6.ttf;--direction=rtl --script=arab;U+06DD,U+0661,U+0662,U+0663;[ThreeArabic.encl=0@1140,444+0|TwoArabic.encl=0@860,444+0|OneArabic.encl=0@581,444+0|AyahEnd.alt3=0+1724]
+
+# A piece without the number would be turned right-to-left.
+../fonts/507637795ce4f2975593da54d12b46f76c7cc4cc.ttf;--direction=ltr --script=arab --show-flags --unsafe-to-concat --font-funcs=ot;U+0663,U+0891;[three-ar=0+449#2|piastre-ar.head=1@-484,0+0#3|piastre-ar.repeat=1@160,0+0#3|piastre-ar.tail=1@294,0+0#3]
+../fonts/507637795ce4f2975593da54d12b46f76c7cc4cc.ttf;--direction=ltr --script=arab --show-flags --unsafe-to-concat --font-funcs=ot;U+0891,U+0663;[piastre-ar.head=0@-259,0+0#2|piastre-ar.repeat=0@385,0+0#2|piastre-ar.tail=0@519,0+0#2|three-ar=1+449#3]
+../fonts/507637795ce4f2975593da54d12b46f76c7cc4cc.ttf;--direction=ltr --script=arab --show-flags --unsafe-to-concat --font-funcs=ot;U+0663,U+002E,U+0891;[three-ar=0+449#2|.notdef=1+646#3|piastre-ar.head=2@-484,0+0#3|piastre-ar.repeat=2@160,0+0#3|piastre-ar.tail=2@294,0+0#3]
+../fonts/507637795ce4f2975593da54d12b46f76c7cc4cc.ttf;--direction=ltr --script=arab --show-flags --unsafe-to-concat --font-funcs=ot;U+0663,U+0891,U+0663;[three-ar=0+449#2|piastre-ar.head=1@-259,0+0#3|piastre-ar.repeat=1@385,0+0#3|piastre-ar.tail=1@519,0+0#3|three-ar=2+449#3]
+
+# A piece with a number but not the letter would stay left-to-right.
+../fonts/507637795ce4f2975593da54d12b46f76c7cc4cc.ttf;--direction=ltr --script=arab --show-flags --unsafe-to-concat --font-funcs=ot;U+0663,U+0891,U+0628;[three-ar=0+449|piastre-ar.tail=1@-709,0+0#3|piastre-ar.repeat=1@-519,0+0#3|piastre-ar.head=1@-385,0+0#3|.notdef=2+646#3]
+../fonts/507637795ce4f2975593da54d12b46f76c7cc4cc.ttf;--direction=ltr --script=arab --show-flags --unsafe-to-concat --font-funcs=ot;U+0628,U+0020,U+0663,U+0891;[.notdef=0+646#2|.notdef=1+646#3|three-ar=2+449#3|piastre-ar.tail=3@-709,0+0#3|piastre-ar.repeat=3@-519,0+0#3|piastre-ar.head=3@-385,0+0#3]
+
+# Breaking between numbers is safe.
+../fonts/507637795ce4f2975593da54d12b46f76c7cc4cc.ttf;--direction=ltr --script=arab --show-flags --unsafe-to-concat --font-funcs=ot;U+0663,U+0663,U+0663;[three-ar=0+449#2|three-ar=1+449#2|three-ar=2+449#2]

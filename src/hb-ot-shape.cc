@@ -625,6 +625,49 @@ hb_form_clusters (hb_buffer_t *buffer)
     buffer->merge_grapheme_clusters (start, end);
 }
 
+/* The native direction of a run can depend on it having a letter, or a number
+ * with no letter.  Flag the breaks that would leave a piece without the
+ * character that decided it, if the piece would then get another direction. */
+static void
+hb_flag_native_direction (hb_buffer_t *buffer,
+			  bool by_letter /* Otherwise, by number. */)
+{
+  const auto *info = buffer->info;
+  const unsigned count = buffer->len;
+
+  bool found_decider = false;
+  unsigned start = 0, end = 0;
+  for (unsigned i = 0; i < count; i++)
+  {
+    auto gc = _hb_glyph_info_get_general_category (&info[i]);
+    bool letter = HB_UNICODE_GENERAL_CATEGORY_IS_LETTER (gc);
+    bool number = gc == HB_UNICODE_GENERAL_CATEGORY_DECIMAL_NUMBER ||
+		  _hb_codepoint_is_regional_indicator (info[i].codepoint);
+
+    if (by_letter ? letter : number)
+    {
+      /* Characters before the first decider go with it; others go with
+       * the decider before them. */
+      if (found_decider)
+	buffer->unsafe_to_break (start, end);
+      else if (start < end)
+	buffer->unsafe_to_break (start, i + 1);
+
+      found_decider = true;
+      start = i;
+      end = i + 1;
+    }
+    else if (!by_letter || number)
+    {
+      if (start == end)
+	start = i;
+      end = i + 1;
+    }
+  }
+  if (found_decider)
+    buffer->unsafe_to_break (start, end);
+}
+
 static void
 hb_ensure_native_direction (hb_buffer_t *buffer)
 {
@@ -667,7 +710,15 @@ hb_ensure_native_direction (hb_buffer_t *buffer)
 	found_ri = true;
     }
     if ((found_number || found_ri) && !found_letter)
+    {
       horiz_dir = HB_DIRECTION_LTR;
+
+      /* Joining this to other text can change the direction of either. */
+      buffer->unsafe_to_concat ();
+    }
+
+    if (found_letter || found_number || found_ri)
+      hb_flag_native_direction (buffer, found_letter);
   }
 
   /* TODO vertical:
