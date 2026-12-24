@@ -1,0 +1,5 @@
+@font-funcs=ot,ft
+# https://github.com/harfbuzz/harfbuzz/issues/7034
+# Characters above U+FFFF must not match the MacRoman mapping by their low 16 bits.
+../fonts/23bc392eef1b5640b9cd35ce9d619f1ce3c8b776.ttf;;U+0041,U+00E9,U+02C6;[A=0+510|eacute=1+520|circumflex=2+530]
+../fonts/23bc392eef1b5640b9cd35ce9d619f1ce3c8b776.ttf;;U+100E9,U+102C6;[.notdef=0+500|.notdef=1+500]
