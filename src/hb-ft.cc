@@ -89,6 +89,7 @@
 using hb_ft_advance_cache_t = hb_cache_t<16, 24, 8, false>;
 
 static void _hb_ft_face_destroy_static (void *data);
+static void _hb_ft_face_destroy_static_with_blob (void *data);
 
 struct hb_ft_font_t
 {
@@ -1225,7 +1226,17 @@ _hb_ft_font_set_funcs (hb_font_t *font, FT_Face ft_face, bool unref,
   bool symbol = ft_face->charmap && ft_face->charmap->encoding == FT_ENCODING_MS_SYMBOL;
 
   hb_ft_font_t *ft_font = _hb_ft_font_create (ft_face, symbol, unref, static_library);
-  if (unlikely (!ft_font)) return;
+  if (unlikely (!ft_font))
+  {
+    if (unref)
+    {
+      if (static_library)
+	_hb_ft_face_destroy_static_with_blob (ft_face);
+      else
+	_hb_ft_face_destroy (ft_face);
+    }
+    return;
+  }
 
   hb_font_set_funcs (font,
 		     _hb_ft_get_font_funcs (),
