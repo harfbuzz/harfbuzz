@@ -43,15 +43,13 @@
 
 namespace OT {
 
-static inline uint8_t unicode_to_macroman (hb_codepoint_t u)
+static const struct unicode_to_macroman_t
 {
-  static const struct unicode_to_macroman_t
-  {
-    uint16_t unicode;
-    uint8_t macroman;
-  }
-  mapping[] =
-  {
+  uint16_t unicode;
+  uint8_t macroman;
+}
+_hb_unicode_to_macroman[] =
+{
     { 0x00A0, 0xCA },
     { 0x00A1, 0xC1 },
     { 0x00A2, 0xA2 },
@@ -180,7 +178,11 @@ static inline uint8_t unicode_to_macroman (hb_codepoint_t u)
     { 0xF8FF, 0xF0 },
     { 0xFB01, 0xDE },
     { 0xFB02, 0xDF },
-  };
+};
+
+static inline uint8_t unicode_to_macroman (hb_codepoint_t u)
+{
+  const auto &mapping = _hb_unicode_to_macroman;
   auto *c = hb_bsearch (u, mapping, ARRAY_LENGTH (mapping), sizeof (mapping[0]),
 			_hb_cmp_operator<hb_codepoint_t, uint16_t>);
   return c ? c->macroman : 0;
@@ -2432,10 +2434,16 @@ struct cmap
     bool has_data () const { return table.get_length (); }
 
     void collect_unicodes (hb_set_t *out, unsigned int num_glyphs) const
-    { subtable->collect_unicodes (out, num_glyphs, get_subtable_data_size (subtable)); }
+    {
+      if (unlikely (collect_mac (out, nullptr))) return;
+      subtable->collect_unicodes (out, num_glyphs, get_subtable_data_size (subtable));
+    }
     void collect_mapping (hb_set_t *unicodes, hb_map_t *mapping,
 			  unsigned num_glyphs = UINT_MAX) const
-    { subtable->collect_mapping (unicodes, mapping, num_glyphs, get_subtable_data_size (subtable)); }
+    {
+      if (unlikely (collect_mac (unicodes, mapping))) return;
+      subtable->collect_mapping (unicodes, mapping, num_glyphs, get_subtable_data_size (subtable));
+    }
     void closure_symbol_unicodes (hb_set_t *unicodes) const
     {
       /* Inverted sets explicitly exclude source codepoints. */
@@ -2464,6 +2472,36 @@ struct cmap
     { subtable_uvs->collect_variation_non_default_unicodes (variation_selector, out); }
 
     protected:
+    /* Mac subtables are not keyed by Unicode.  Collect the characters that
+     * get_nominal_glyph() maps.  Returns false if the subtable is not Mac. */
+    bool collect_mac (hb_set_t *unicodes, hb_map_t *mapping /* May be NULL */) const
+    {
+#ifndef HB_NO_CMAP_LEGACY_SUBTABLES
+      bool mac, macroman;
+      table->find_best_subtable (nullptr, &mac, &macroman);
+      if (!mac) return false;
+
+      unsigned data_size = get_subtable_data_size (subtable);
+      auto collect = [&] (hb_codepoint_t unicode, unsigned code)
+      {
+	hb_codepoint_t glyph;
+	if (!subtable->get_glyph (code, &glyph, data_size)) return;
+	unicodes->add (unicode);
+	if (mapping) mapping->set (unicode, glyph);
+      };
+
+      for (unsigned c = 0; c < 0x80; c++)
+	collect (c, c);
+      if (macroman)
+	for (const auto &_ : _hb_unicode_to_macroman)
+	  collect (_.unicode, _.macroman);
+
+      return true;
+#else
+      return false;
+#endif
+    }
+
     typedef bool (*hb_cmap_get_glyph_func_t) (const void *obj,
 					      hb_codepoint_t codepoint,
 					      hb_codepoint_t *glyph);

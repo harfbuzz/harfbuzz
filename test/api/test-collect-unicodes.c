@@ -423,6 +423,81 @@ test_collect_unicodes (void)
   hb_face_destroy (face);
 }
 
+#ifndef HB_NO_CMAP_LEGACY_SUBTABLES
+/* A font whose only cmap subtable is a Mac one, format 0, that maps 0x41 to
+ * glyph 1, 0x8E to glyph 2, and 0xF6 to glyph 3. */
+static hb_face_t *
+create_mac_face (unsigned encoding)
+{
+  char cmap_data[12 + 262] = {
+    0, 0, 0, 1,				      /* cmap header */
+    0, 1, 0, (char) encoding, 0, 0, 0, 12,    /* encoding record */
+    0, 0, 1, 6, 0, 0			      /* format, length, language */
+  };
+  char *glyphs = cmap_data + 12 + 6;
+  glyphs[0x41] = 1;
+  glyphs[0x8E] = 2;
+  glyphs[0xF6] = 3;
+
+  hb_face_t *face = hb_face_builder_create ();
+  hb_blob_t *blob = hb_blob_create (cmap_data, sizeof (cmap_data),
+				    HB_MEMORY_MODE_DUPLICATE, NULL, NULL);
+  hb_face_builder_add_table (face, HB_TAG ('c','m','a','p'), blob);
+  hb_blob_destroy (blob);
+
+  hb_blob_t *face_blob = hb_face_reference_blob (face);
+  hb_face_destroy (face);
+  face = hb_face_create (face_blob, 0);
+  hb_blob_destroy (face_blob);
+  return face;
+}
+
+static void
+test_collect_unicodes_mac (void)
+{
+  /* MacRoman is converted to Unicode; other encodings map ASCII only. */
+  for (unsigned encoding = 0; encoding < 2; encoding++)
+  {
+    hb_face_t *face = create_mac_face (encoding);
+    hb_font_t *font = hb_font_create (face);
+    hb_set_t *expected = hb_set_create ();
+    hb_set_t *codepoints = hb_set_create ();
+    hb_set_t *codepoints2 = hb_set_create ();
+    hb_map_t *mapping = hb_map_create ();
+    hb_codepoint_t cp, glyph;
+
+    hb_set_add (expected, 0x41);
+    if (encoding == 0)
+    {
+      hb_set_add (expected, 0xE9);
+      hb_set_add (expected, 0x2C6);
+    }
+
+    hb_face_collect_unicodes (face, codepoints);
+    hb_face_collect_nominal_glyph_mapping (face, mapping, codepoints2);
+    g_assert_true (hb_set_is_equal (codepoints, expected));
+    g_assert_true (hb_set_is_equal (codepoints2, expected));
+    g_assert_cmpuint (hb_map_get_population (mapping), ==, hb_set_get_population (expected));
+
+    /* Agree with the lookup. */
+    for (cp = 0; cp < 0x10000; cp++)
+    {
+      hb_bool_t found = hb_font_get_nominal_glyph (font, cp, &glyph);
+      g_assert_true (found == hb_set_has (codepoints, cp));
+      if (found)
+	g_assert_cmpuint (hb_map_get (mapping, cp), ==, glyph);
+    }
+
+    hb_map_destroy (mapping);
+    hb_set_destroy (codepoints2);
+    hb_set_destroy (codepoints);
+    hb_set_destroy (expected);
+    hb_font_destroy (font);
+    hb_face_destroy (face);
+  }
+}
+#endif
+
 int
 main (int argc, char **argv)
 {
@@ -437,6 +512,9 @@ main (int argc, char **argv)
   hb_test_add (test_collect_unicodes_long_segmented_overlapping);
   hb_test_add (test_collect_unicodes_format4_with_range_offsets_and_deltas);
   hb_test_add (test_collect_unicodes_format4_overlapping_segments);
+#ifndef HB_NO_CMAP_LEGACY_SUBTABLES
+  hb_test_add (test_collect_unicodes_mac);
+#endif
 
   return hb_test_run();
 }
