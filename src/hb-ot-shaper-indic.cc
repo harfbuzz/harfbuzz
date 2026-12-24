@@ -1474,7 +1474,20 @@ final_reordering_syllable_indic (const hb_ot_shape_plan_t *plan,
 
     if (!(FLAG_UNSAFE (previous_category) &
 	  FLAG_RANGE (HB_UNICODE_GENERAL_CATEGORY_FORMAT, HB_UNICODE_GENERAL_CATEGORY_NON_SPACING_MARK)))
+    {
       info[start].mask |= indic_plan->mask_array[INDIC_INIT];
+
+      /* A left matra moves before a placeholder or dotted-circle base, and
+       * any mark can ligate with it.  Then the character before us in the
+       * text is not what we looked at above, and disables 'init' if we are
+       * shaped separately. */
+      if (start &&
+	  (FLAG_UNSAFE (info[start - 1].indic_category ()) &
+	   (FLAG (I_Cat(PLACEHOLDER)) | FLAG (I_Cat(DOTTEDCIRCLE)))) &&
+	  (_hb_glyph_info_ligated (&info[start - 1]) ||
+	   (start > 1 && info[start - 2].syllable () == info[start - 1].syllable ())))
+	buffer->unsafe_to_break (start - 1, start + 1);
+    }
     else if (start)
       buffer->unsafe_to_break (start - 1, start + 1);
 
