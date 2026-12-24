@@ -10,3 +10,9 @@
 ../fonts/07987093c6917f29102c0089db20b8f438499d9f.ttf;;U+0915,U+0915,U+093F;[ka=0+600|iMatra=1+250|ka=1+600]
 ../fonts/07987093c6917f29102c0089db20b8f438499d9f.ttf;--direction=rtl --unicodes-after=U+0915,U+0020;U+0915,U+093F;[iMatra=0+250|ka=0+600]
 ../fonts/07987093c6917f29102c0089db20b8f438499d9f.ttf;--direction=rtl --unicodes-before=U+0915 --unicodes-after=U+0020,U+0915;U+0915,U+093F;[iMatra.init=0+250|ka=0+600]
+
+# Left matra or ligated mark before the word start; the last does not need the break flag.
+../fonts/c7c17175758af3b6fd564d64fa75d32c194a7fa3.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+09C7,U+0995,U+09C7;[6=0+560#2|7=0+570#2|6=1+560#3|3=1+530#3]
+../fonts/c7c17175758af3b6fd564d64fa75d32c194a7fa3.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+002D,U+09C7,U+0995,U+09C7;[6=0+560#2|2=0+520#2|6=2+560#3|3=2+530#3]
+../fonts/c7c17175758af3b6fd564d64fa75d32c194a7fa3.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+002D,U+09BE,U+0995,U+09C7;[8=0+580|6=2+560#3|3=2+530#3]
+../fonts/c7c17175758af3b6fd564d64fa75d32c194a7fa3.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+002D,U+0995,U+09C7;[2=0+520#2|6=1+560#2|3=1+530#2]
