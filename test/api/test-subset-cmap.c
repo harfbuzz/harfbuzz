@@ -644,6 +644,48 @@ test_subset_cmap_format15 (void)
 }
 #endif
 
+#ifndef HB_NO_CMAP_LEGACY_SUBTABLES
+/* A MacRoman subtable is not keyed by Unicode.  Asking for more characters
+ * than the font has, which takes another path, must not lose glyphs. */
+static void
+test_subset_cmap_macroman_many_unicodes (void)
+{
+  /* Format 0 subtable for (1, 0), that maps 0x8E, eacute, to glyph 2. */
+  char cmap_data[12 + 262] = {
+    0, 0, 0, 1,			/* cmap header */
+    0, 1, 0, 0, 0, 0, 0, 12,	/* encoding record */
+    0, 0, 1, 6, 0, 0		/* format, length, language */
+  };
+  cmap_data[12 + 6 + 0x8E] = 2;
+
+  hb_face_t *face = hb_face_builder_create ();
+  hb_blob_t *blob = hb_blob_create (cmap_data, sizeof (cmap_data),
+				    HB_MEMORY_MODE_DUPLICATE, NULL, NULL);
+  hb_face_builder_add_table (face, HB_TAG ('c','m','a','p'), blob);
+  hb_blob_destroy (blob);
+
+  for (unsigned extra = 0; extra < 20; extra += 10)
+  {
+    hb_subset_input_t *input = hb_subset_input_create_or_fail ();
+    hb_set_t *unicodes = hb_subset_input_unicode_set (input);
+    hb_set_add (unicodes, 0xE9);
+    if (extra)
+      hb_set_add_range (unicodes, 0x4E00, 0x4E00 + extra);
+
+    hb_subset_plan_t *plan = hb_subset_plan_create_or_fail (face, input);
+    g_assert_true (plan);
+    hb_map_t *map = hb_subset_plan_unicode_to_old_glyph_mapping (plan);
+    g_assert_cmpuint (hb_map_get_population (map), ==, 1);
+    g_assert_cmpuint (hb_map_get (map, 0xE9), ==, 2);
+
+    hb_subset_plan_destroy (plan);
+    hb_subset_input_destroy (input);
+  }
+
+  hb_face_destroy (face);
+}
+#endif
+
 // TODO(rsheeter) test cmap to no codepoints
 
 int
@@ -653,6 +695,9 @@ main (int argc, char **argv)
 
   hb_test_add (test_subset_cmap);
   hb_test_add (test_subset_cmap_symbol);
+#ifndef HB_NO_CMAP_LEGACY_SUBTABLES
+  hb_test_add (test_subset_cmap_macroman_many_unicodes);
+#endif
   hb_test_add (test_subset_cmap_noop);
   hb_test_add (test_subset_cmap_default_uvs_range_limit);
   hb_test_add (test_subset_cmap_non_consecutive_glyphs);
