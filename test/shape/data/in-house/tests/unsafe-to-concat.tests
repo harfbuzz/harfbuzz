@@ -44,3 +44,15 @@
 ../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --cluster-level=1 --font-funcs=ot;U+1F1E6,U+1F1E7,U+1F1E8;[0=0+520#2|0=1+500#3|0=2+520#2]
 ../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+1F1E6,U+FF76,U+1F1E6;[0=0+520#2|6=1+620|0=2+520#2]
 ../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --direction=rtl --font-funcs=ot;U+1F1E6,U+FF76,U+1F1E6;[0=2+520#2|6=1+620|0=0+520#2]
+
+# A leading mark can have its base in preceding text, also across ignorables.
+../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+200B,U+0323;[0=0@-500,0+0#2]
+../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+200B,U+200B,U+0323;[0=0@-500,0+0#2]
+../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+200B,U+FF76;[6=0+620]
+../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --direction=rtl;U+FF76,U+200B,U+0323;[0=1@-500,0+0#2|6=0+620]
+
+# A leading V or T joins a syllable at the end of preceding text.
+../fonts/7e14e7883ed152baa158b80e207b66114c823a8b.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --script=hang;U+1161;[0=0+1000#2]
+../fonts/7e14e7883ed152baa158b80e207b66114c823a8b.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --script=hang;U+11A8;[0=0+1000#2]
+../fonts/7e14e7883ed152baa158b80e207b66114c823a8b.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --script=hang;U+1100;[0=0+1000]
+../fonts/7e14e7883ed152baa158b80e207b66114c823a8b.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --script=hang;U+AC00;[0=0+1000]
