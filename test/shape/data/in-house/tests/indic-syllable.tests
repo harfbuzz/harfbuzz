@@ -18,3 +18,5 @@
 # A lookup shared with a per-syllable feature stays per syllable.
 ../fonts/7247179d976f16397db695da71fdc40342722bd9.ttf;--features=dlig --no-glyph-names --font-funcs=ot;U+0915,U+0915;[1=0+600|1=1+600]
 ../fonts/7247179d976f16397db695da71fdc40342722bd9.ttf;--features=ss01,ss02,ss03,ss04,ss05,ss06,ss07,ss08,ss09 --no-glyph-names --font-funcs=ot;U+0915,U+0915;[1=0+600|1=1+600]
+# The second broken syllable is 15 after the first, with the same serial.
+../fonts/c71e87def19edfb37d2418001283b5ef2cf99aca.ttf;--font-funcs=ot --no-glyph-names --script=deva;U+093E,U+002E,U+002E,U+002E,U+002E,U+002E,U+002E,U+002E,U+002E,U+002E,U+002E,U+002E,U+002E,U+002E,U+002E,U+093E;[3=0+1000|2=0+1000|1=1+1000|1=2+1000|1=3+1000|1=4+1000|1=5+1000|1=6+1000|1=7+1000|1=8+1000|1=9+1000|1=10+1000|1=11+1000|1=12+1000|1=13+1000|1=14+1000|3=14+1000|2=14+1000]
