@@ -26,3 +26,6 @@
 ../fonts/a53a0cec5cfac404bf7c80197ef00aada39388ed.ttf;--font-funcs=ot --no-glyph-names --show-flags --unsafe-to-concat;U+1100,U+0020,U+1161;[2=0+1000|1=1+1000|3=2+1000#2]
 ../fonts/a53a0cec5cfac404bf7c80197ef00aada39388ed.ttf;--font-funcs=ot --no-glyph-names --show-flags --unsafe-to-concat;U+AC00,U+0020,U+302E;[5=0+1000|1=1+1000#2|7=1@-500,0+0#2|8=1+1000#2]
 ../fonts/3240b3e24ac2c694162a199eb7006257e7b7f194.ttf;--font-funcs=ot --no-glyph-names --show-flags --unsafe-to-concat;U+AC00,U+11FF;[4=0+1000|3=1+1000#3]
+# In a reversed run the preceding glyph carries the flag.
+../fonts/a53a0cec5cfac404bf7c80197ef00aada39388ed.ttf;--font-funcs=ot --no-glyph-names --show-flags --unsafe-to-concat --script=hang --direction=rtl;U+11A8,U+0020,U+AC00;[5=2+1000|1=1+1000#2|4=0+1000]
+../fonts/a53a0cec5cfac404bf7c80197ef00aada39388ed.ttf;--font-funcs=ot --no-glyph-names --show-flags --unsafe-to-concat --script=hang --direction=rtl;U+302E,U+0020,U+AC00;[5=2+1000|1=1+1000#3|7=0@-500,0+0#2|8=0+1000#2]

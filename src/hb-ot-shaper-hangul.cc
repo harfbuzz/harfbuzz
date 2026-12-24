@@ -140,8 +140,20 @@ is_zero_width_char (hb_font_t *font,
   return hb_font_get_glyph (font, unicode, 0, &glyph) && hb_font_get_glyph_h_advance (font, glyph) == 0;
 }
 
+/* Mark the boundary before the current character unsafe to concat.
+ * In a reversed run the preceding glyph, if any, carries it in input order. */
 static void
-preprocess_text_hangul (const hb_ot_shape_plan_t *plan HB_UNUSED,
+unsafe_to_concat_before (const hb_ot_shape_plan_t *plan,
+			 hb_buffer_t              *buffer)
+{
+  if (plan->props.direction == buffer->props.direction || !buffer->out_len)
+    buffer->unsafe_to_concat (buffer->idx, buffer->idx + 1);
+  else
+    buffer->unsafe_to_concat_from_outbuffer (buffer->out_len - 1, buffer->idx);
+}
+
+static void
+preprocess_text_hangul (const hb_ot_shape_plan_t *plan,
 			hb_buffer_t              *buffer,
 			hb_font_t                *font)
 {
@@ -230,7 +242,7 @@ preprocess_text_hangul (const hb_ot_shape_plan_t *plan HB_UNUSED,
       {
 	/* No valid syllable as base for tone mark; try to insert dotted circle.
 	 * It would move before a syllable at the end of other preceding text. */
-	buffer->unsafe_to_concat (buffer->idx, buffer->idx + 1);
+	unsafe_to_concat_before (plan, buffer);
 	if (!(buffer->flags & HB_BUFFER_FLAG_DO_NOT_INSERT_DOTTED_CIRCLE) &&
 	    font->has_glyph (0x25CCu))
 	{
@@ -409,7 +421,7 @@ preprocess_text_hangul (const hb_ot_shape_plan_t *plan HB_UNUSED,
     else if (isV (u) || isT (u))
     {
       /* Would join a syllable at the end of other preceding text. */
-      buffer->unsafe_to_concat (buffer->idx, buffer->idx + 1);
+      unsafe_to_concat_before (plan, buffer);
     }
 
     /* Didn't find a recognizable syllable, so we leave end <= start;
