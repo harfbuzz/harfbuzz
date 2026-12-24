@@ -641,6 +641,47 @@ struct KerxSubTableFormat4
       }
     }
 
+    /* Take the current glyph, about to be attached, out of the cross-stream
+     * chain, such that the glyph that follows it in the chain gets its
+     * cross-stream shift but not its attachment offset. */
+    void unchain_current (hb_buffer_t *buffer)
+    {
+      using namespace OT::Layout::GPOS_impl;
+
+      hb_glyph_position_t *pos = buffer->pos;
+      const hb_glyph_position_t &o = buffer->cur_pos();
+      bool horizontal = HB_DIRECTION_IS_HORIZONTAL (buffer->props.direction);
+
+      /* Chains go to the previous glyph in forward runs, and to the next in
+       * backward ones. */
+      int step = HB_DIRECTION_IS_FORWARD (buffer->props.direction) ? +1 : -1;
+      int sign = c->buffer_is_reversed ? -1 : +1;
+      unsigned i = buffer->idx + step * sign;
+      /* Attached glyphs are out of the chain already. */
+      while (i < buffer->len && (pos[i].attach_type() & ATTACH_TYPE_MARK))
+      {
+	if (unlikely (--buffer->max_ops < 0))
+	{
+	  buffer->successful = false;
+	  return;
+	}
+	i += step * sign;
+      }
+      if (i >= buffer->len ||
+	  !(pos[i].attach_type() & ATTACH_TYPE_CURSIVE) ||
+	  i + pos[i].attach_chain() * sign != buffer->idx)
+	return;
+
+      int chain = 0;
+      if ((o.attach_type() & ATTACH_TYPE_CURSIVE) && o.attach_chain())
+	chain = pos[i].attach_chain() + o.attach_chain();
+      pos[i].attach_chain() = chain == (int16_t) chain ? chain : 0;
+      if (horizontal)
+	pos[i].y_offset = hb_saturate_add (pos[i].y_offset, o.y_offset);
+      else
+	pos[i].x_offset = hb_saturate_add (pos[i].x_offset, o.x_offset);
+    }
+
     HB_NODISCARD
     HB_NEVER_INLINE
     bool perform_action (hb_buffer_t *buffer,
@@ -659,6 +700,14 @@ struct KerxSubTableFormat4
 	o.attach_chain() = 0;
 	return true;
       }
+
+      /* Do this before setting our offsets; the chain of the base can go
+       * through the current glyph. */
+      hb_position_t base_offset = OT::Layout::GPOS_impl::resolve_cross_offset (buffer, mark,
+									       buffer->props.direction,
+									       c->buffer_is_reversed);
+      if (!(o.attach_type() & OT::Layout::GPOS_impl::ATTACH_TYPE_MARK))
+	unchain_current (buffer);
 
       switch (action_type)
       {
@@ -737,9 +786,6 @@ struct KerxSubTableFormat4
 	}
 	break;
       }
-      hb_position_t base_offset = OT::Layout::GPOS_impl::resolve_cross_offset (buffer, mark,
-									       buffer->props.direction,
-									       c->buffer_is_reversed);
       if (HB_DIRECTION_IS_HORIZONTAL (buffer->props.direction))
 	o.y_offset = hb_saturate_add (o.y_offset, base_offset);
       else
