@@ -33,3 +33,7 @@
 ../fonts/6dbce44ea8013a8465034cd874b2f186d7b71792.ttf;--features=aalt=1,aalt=0;U+0066,U+0069;[f=0+500|i=1+500]
 
 ../fonts/morx-long-language-tag.ttf;--no-glyph-names --language=ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss-sub;41;[2=0+600]
+
+# A glyph that the class table does not list starts the state machine.
+../fonts/7b612797fb7c98426db828c0597a1c2723612f79.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0061,U+0062;[1=0+600#2|4=1+900#3]
+../fonts/7b612797fb7c98426db828c0597a1c2723612f79.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0063,U+0062;[3=0+800#2|2=1+700#2]
