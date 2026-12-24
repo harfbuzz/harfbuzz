@@ -868,8 +868,11 @@ test_ft_bitmap_transform_out_of_range (void)
   hb_ft_font_set_funcs (font);
 
   /* A multiplier too large for 16.16 stays as close as it can. */
-  for (int sign = 1; sign >= -1; sign -= 2)
+  /* Not counting sign down in the loop, which GCC 13 miscompiles. */
+  static const int signs[] = {+1, -1};
+  for (unsigned i = 0; i < G_N_ELEMENTS (signs); i++)
   {
+    int sign = signs[i];
     hb_font_set_scale (font, sign * INT_MAX, -sign * INT_MAX);
     hb_ft_hb_font_changed (font);
 
