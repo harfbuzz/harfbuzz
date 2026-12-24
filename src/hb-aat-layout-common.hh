@@ -220,7 +220,8 @@ struct hb_aat_apply_context_t :
     {
       /* The new glyph starts as a copy of the current one, or of the previous
        * one at the end of text.  Only the copy should change.  The copy of a
-       * deleted glyph stays deleted; CoreText does not show it either. */
+       * deleted glyph stays deleted.  Within the text, CoreText does not show
+       * it either. */
       if (unlikely (!buffer->output_glyph (glyphs[i]))) return false;
 
       hb_glyph_info_t &info = buffer->prev ();
