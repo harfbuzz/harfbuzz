@@ -195,10 +195,6 @@ preprocess_text_hangul (const hb_ot_shape_plan_t *plan HB_UNUSED,
    *   decompose.
    */
 
-  /* A V or T at the start would join a syllable at the end of preceding text. */
-  if (buffer->len && (isV (buffer->info[0].codepoint) || isT (buffer->info[0].codepoint)))
-    buffer->unsafe_to_concat (0, 1);
-
   buffer->clear_output ();
   unsigned int start = 0, end = 0; /* Extent of most recently seen syllable;
 				    * valid only if start < end
@@ -232,7 +228,9 @@ preprocess_text_hangul (const hb_ot_shape_plan_t *plan HB_UNUSED,
       }
       else
       {
-	/* No valid syllable as base for tone mark; try to insert dotted circle. */
+	/* No valid syllable as base for tone mark; try to insert dotted circle.
+	 * It would move before a syllable at the end of other preceding text. */
+	buffer->unsafe_to_concat (buffer->idx, buffer->idx + 1);
 	if (!(buffer->flags & HB_BUFFER_FLAG_DO_NOT_INSERT_DOTTED_CIRCLE) &&
 	    font->has_glyph (0x25CCu))
 	{
@@ -406,6 +404,12 @@ preprocess_text_hangul (const hb_ot_shape_plan_t *plan HB_UNUSED,
     {
       /* A dotted circle is already a placeholder base for a tone mark. */
       end = start + 1;
+    }
+
+    else if (isV (u) || isT (u))
+    {
+      /* Would join a syllable at the end of other preceding text. */
+      buffer->unsafe_to_concat (buffer->idx, buffer->idx + 1);
     }
 
     /* Didn't find a recognizable syllable, so we leave end <= start;
