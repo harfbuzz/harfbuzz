@@ -9,7 +9,7 @@
 ../fonts/07987093c6917f29102c0089db20b8f438499d9f.ttf;--show-flags --unsafe-to-concat --direction=rtl;U+0915,U+093F,U+0020,U+0915;[ka=3+600|space=2+500#2|iMatra.init=0+250|ka=0+600]
 
 # Without the space the ZWJ joins the consonant syllable in shaping order.
-../fonts/07987093c6917f29102c0089db20b8f438499d9f.ttf;--show-flags --unsafe-to-concat --direction=rtl;U+200D,U+0020,U+0915;[ka=2+600|space=1+500#2|space=0+0]
+../fonts/07987093c6917f29102c0089db20b8f438499d9f.ttf;--show-flags --unsafe-to-concat --direction=rtl;U+200D,U+0020,U+0915;[ka=2+600|space=1+500#2|space=0+0#2]
 
 # The separator between fractions affects which digits join the fraction.
 ../fonts/15dfc433a135a658b9f4b1a861b5cdd9658ccbb9.ttf;--no-positions;U+0031,U+2044,U+0032,U+0020,U+0031,U+2044,U+0032;[one.numr=0|fraction=1|two.small=2|space=3|one.numr=4|fraction=5|two.small=6]
@@ -20,3 +20,19 @@
 
 # Long fractions shape the 126 digits nearest the fraction slash on each side.
 ../fonts/15dfc433a135a658b9f4b1a861b5cdd9658ccbb9.ttf;--no-glyph-names --no-clusters --no-positions --unsafe-to-concat;U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+0031,U+2044,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032,U+0032;[2|2|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|39|14|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|28|3|3]
+
+# A character that continues a grapheme joins the end of preceding text.
+../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --cluster-level=1 --font-funcs=ot;U+FF76;[6=0+620]
+../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --cluster-level=1 --font-funcs=ot;U+FF9E;[7=0+620#2]
+../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+FF9E;[7=0+620#2]
+../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --cluster-level=1 --font-funcs=ot;U+FF76,U+FF9E;[6=0+620|7=1+600#3]
+../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --direction=rtl --font-funcs=ot;U+FF9E,U+FF76;[6=1+620|7=0+620#2]
+
+# The flag covers a dotted circle inserted before the mark.
+../fonts/3105b51976b879032c66aa93a634b3b3672cd344.ttf;--bot --show-flags --unsafe-to-concat;U+064E;[uni25CC=0+679#2|uni064E=0@-607,-210+0#2]
+
+# An unpaired regional indicator before these would change the pairing.
+../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --cluster-level=1 --font-funcs=ot;U+1F1E6;[0=0+520#2]
+../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --cluster-level=1 --font-funcs=ot;U+1F1E6,U+1F1E7,U+1F1E8;[0=0+520#2|0=1+500#3|0=2+520#2]
+../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+1F1E6,U+FF76,U+1F1E6;[0=0+520#2|6=1+620|0=2+520#2]
+../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --direction=rtl --font-funcs=ot;U+1F1E6,U+FF76,U+1F1E6;[0=2+520#2|6=1+620|0=0+520#2]
