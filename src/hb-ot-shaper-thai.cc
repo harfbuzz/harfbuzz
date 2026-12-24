@@ -361,6 +361,9 @@ preprocess_text_thai (const hb_ot_shape_plan_t *plan,
      * previous cluster. */
     if (start)
       buffer->merge_out_grapheme_clusters (start - 1, end);
+    else
+      /* Nikhahit would move back over marks at the end of preceding text. */
+      buffer->unsafe_to_concat_from_outbuffer (0, buffer->idx);
   }
   buffer->sync ();
 

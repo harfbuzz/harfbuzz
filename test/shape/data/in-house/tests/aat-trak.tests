@@ -18,3 +18,6 @@
 ../fonts/f434a6baeea267625d137dc6980555694690d0f5.ttf;--direction=ttb --font-ptem=96 --font-size=1000,500;U+0041,U+0056;[A=0@-500,-250+0,-450|V=1@-500,-250+0,-450]
 ../fonts/f434a6baeea267625d137dc6980555694690d0f5.ttf;--direction=ttb --font-ptem=12 --shaper=coretext --font-funcs=ot;U+0041,U+0056;[A=0@-500,-500+0,-1100|V=1@-500,-500+0,-1100]
 ../fonts/f434a6baeea267625d137dc6980555694690d0f5.ttf;--direction=ttb --font-ptem=96 --shaper=coretext --font-funcs=ot;U+0041,U+0056;[A=0@-500,-500+0,-900|V=1@-500,-500+0,-900]
+
+# The nikhahit split from a sara am is not tracked separately.
+../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--no-glyph-names --font-funcs=ot;U+0E01,U+0E33;[1=0+620|5=0+0|2=0+620]
