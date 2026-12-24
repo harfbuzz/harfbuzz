@@ -40,8 +40,8 @@
 
 # Inserting a glyph does not change the glyph after it.
 ../fonts/e6185e88b04432fbf373594d5971686bb7dd698d.ttf;--direction=ttb --script=Latn --font-funcs=ot;U+0073,U+0BCD;[.notdef=0@-300,-977+0,-1240|dottedcircle=0@-281,-883+0,-1240|pulli-tamil=0@0,-1365+0]
-../fonts/34efd67265fe0faed7ab082c9887193f6225bd44.ttf;--no-glyph-names --font-funcs=ot;U+0061,U+0062,U+0063;[1=0+510|2=1+520|3=2+530]
-# Glyphs inserted next to a deleted one, or replacing it, are not deleted.
-../fonts/0198f634f641eb094141400dd6d251804e767997.ttf;--no-glyph-names --font-funcs=ot;U+0061,U+0062,U+0063;[1=0+510|4=1+540|3=2+530|5=2+550]
-../fonts/0198f634f641eb094141400dd6d251804e767997.ttf;--no-glyph-names --font-funcs=ot;U+0061,U+0067;[1=0+510|6=1+560|7=1+570|5=1+550]
-../fonts/aac3b5d7e1bda6d7aca7ac30d54a2d05218ca68a.ttf;--no-glyph-names --font-funcs=ot;U+0061,U+0062,U+0063;[1=0+510|4=1+540|3=2+530]
+../fonts/2030f4b556c428958dd6f87b9fca302b5c62bd99.ttf;--no-glyph-names --font-funcs=ot;U+0061,U+0062,U+0063;[1=0+510|2=1+520|3=2+530]
+# Results from CoreText.  An insertion at the end of text needs a listed glyph;
+# a glyph that replaces a deleted one is not shown.
+../fonts/1896851bd09e7b4532e63ac260b3f6a60ce954cf.ttf;--no-glyph-names --font-funcs=ot;U+0061,U+0063;[1=0+510|3=1+530]
+../fonts/0db5c3f94da23df493f995e814776de1d114a192.ttf;--no-glyph-names --font-funcs=ot;U+0061,U+0062,U+0063;[1=0+510|3=2+530]

@@ -440,15 +440,6 @@ _hb_glyph_info_set_aat_deleted (hb_glyph_info_t *info)
   info->unicode_props() |= UPROPS_MASK_Cf_AAT_DELETED;
   info->unicode_props() |= UPROPS_MASK_HIDDEN;
 }
-/* For a visible glyph copied from, or replacing, a deleted one.  The original
- * category is lost; use that of an ordinary letter. */
-static inline void
-_hb_glyph_info_clear_aat_deleted (hb_glyph_info_t *info)
-{
-  if (unlikely (_hb_glyph_info_is_aat_deleted (info)))
-    info->unicode_props() = (unsigned int) HB_UNICODE_GENERAL_CATEGORY_OTHER_LETTER |
-			    (info->unicode_props() & UPROPS_MASK_CONTINUATION);
-}
 
 /* lig_props: aka lig_id / lig_comp
  *
