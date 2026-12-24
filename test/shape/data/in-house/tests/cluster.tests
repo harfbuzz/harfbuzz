@@ -15,3 +15,8 @@
 ../fonts/4fac3929fc3332834e93673780ec0fe94342d193.ttf;--cluster-level=1 --no-positions --no-glyph-names;U+0020,U+0E34,U+0E33;[0=0|0=1|0=1|0=1]
 ../fonts/4fac3929fc3332834e93673780ec0fe94342d193.ttf;--cluster-level=2 --no-positions --no-glyph-names;U+0020,U+0E34,U+0E33;[0=0|0=2|0=1|0=2]
 ../fonts/4fac3929fc3332834e93673780ec0fe94342d193.ttf;--cluster-level=3 --no-positions --no-glyph-names;U+0020,U+0E34,U+0E33;[0=0|0=0|0=0|0=0]
+
+# In reverse direction a mark that starts the text decomposes the next letter.
+../fonts/70378f918c2748079028be3fa2ee6b1aa73488ff.ttf;--script=latn --direction=rtl --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+05BC,U+FB2A;[1=1+500#3|3=1+0#3|2=0+0#2]
+../fonts/70378f918c2748079028be3fa2ee6b1aa73488ff.ttf;--script=latn --direction=rtl --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+05BC,U+FB2A,U+FB2A;[4=2+500|1=1+500#3|3=1+0#3|2=0+0#2]
+../fonts/70378f918c2748079028be3fa2ee6b1aa73488ff.ttf;--script=latn --direction=rtl --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+FB2A,U+05BC;[1=0+500|3=0+0|2=0+0]
