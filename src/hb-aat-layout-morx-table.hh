@@ -884,6 +884,11 @@ struct InsertionSubtable
 	if (unlikely (!c->sanitizer.check_array (glyphs, count))) count = 0;
 	hb_barrier ();
 
+	/* At the end of text there is no current glyph, and we append the new
+	 * glyphs whether asked to insert before or after.  CoreText does
+	 * neither: in our tests it rejected the subtable as invalid and
+	 * inserted nothing for "after", and put the glyph at the start of the
+	 * text for "before".  We don't try to match that. */
 	bool before = flags & CurrentInsertBefore;
 
 	unsigned int end = buffer->out_len;

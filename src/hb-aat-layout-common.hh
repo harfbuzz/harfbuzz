@@ -219,7 +219,9 @@ struct hb_aat_apply_context_t :
     for (unsigned int i = 0; i < count; i++)
     {
       /* The new glyph starts as a copy of the current one, or of the previous
-       * one at the end of text.  Only the copy should change. */
+       * one at the end of text.  Only the copy should change.  The copy of a
+       * deleted glyph stays deleted.  Within the text, CoreText does not show
+       * it either. */
       if (unlikely (!buffer->output_glyph (glyphs[i]))) return false;
 
       hb_glyph_info_t &info = buffer->prev ();
@@ -230,7 +232,6 @@ struct hb_aat_apply_context_t :
       }
       else
       {
-	_hb_glyph_info_clear_aat_deleted (&info);
 #ifndef HB_NO_OT_LAYOUT
 	if (has_glyph_classes)
 	  _hb_glyph_info_set_glyph_props (&info,
@@ -248,8 +249,6 @@ struct hb_aat_apply_context_t :
       buffer->scratch_flags |= HB_BUFFER_SCRATCH_FLAG_AAT_HAS_DELETED;
       _hb_glyph_info_set_aat_deleted (&buffer->cur());
     }
-    else
-      _hb_glyph_info_clear_aat_deleted (&buffer->cur());
 
     if (likely (using_buffer_glyph_set))
       buffer_glyph_set->add (glyph);
@@ -278,8 +277,6 @@ struct hb_aat_apply_context_t :
       buffer->scratch_flags |= HB_BUFFER_SCRATCH_FLAG_AAT_HAS_DELETED;
       _hb_glyph_info_set_aat_deleted (&buffer->info[i]);
     }
-    else
-      _hb_glyph_info_clear_aat_deleted (&buffer->info[i]);
     if (likely (using_buffer_glyph_set))
       buffer_glyph_set->add (glyph);
 #ifndef HB_NO_OT_LAYOUT
