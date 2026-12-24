@@ -316,13 +316,6 @@ struct KerxSubTableFormat1
       unsigned int kern_idx = Format1EntryT::kernActionIndex (entry);
       kern_idx = Types::offsetToIndex (kern_idx, &table->machine, kernAction.arrayZ);
       const FWORD *actions = &kernAction[kern_idx];
-      if (!Types::extended && !c->sanitizer.check_array (actions, depth, tuple_count))
-      {
-	depth = 0;
-	return;
-      }
-      hb_barrier ();
-
       hb_mask_t kern_mask = c->plan->kern_mask;
 
       /* Contrary to the kerx spec's destructive pops, CoreText retains an
@@ -339,12 +332,16 @@ struct KerxSubTableFormat1
 	    buffer->successful = false;
 	    return;
 	  }
-	  if (!actions->sanitize (&c->sanitizer))
-	  {
-	    depth = 0;
-	    return;
-	  }
-	  hb_barrier ();
+	}
+	/* The list can end before the stack does, so check each value. */
+	if (!actions->sanitize (&c->sanitizer))
+	{
+	  depth = 0;
+	  return;
+	}
+	hb_barrier ();
+	if (Types::extended)
+	{
 	  /* kerx ends a list with a single 0xFFFF, without popping a glyph. */
 	  if (*actions == -1)
 	    break;
