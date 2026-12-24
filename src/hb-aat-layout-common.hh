@@ -955,8 +955,20 @@ struct StateTable
   {
     unsigned num_classes = nClasses;
 
+    // Whether a class is going out from the start state.
+    auto is_initial = [&] (unsigned klass)
+    {
+      const auto &entry = get_entry (STATE_START_OF_TEXT, klass);
+      return new_state (entry.newState) != STATE_START_OF_TEXT ||
+	     table.is_action_initiable (entry) || table.is_actionable (entry);
+    };
+
     if (unlikely (num_classes > hb_bit_page_t::BITS))
     {
+      if (is_initial (CLASS_OUT_OF_BOUNDS) && num_glyphs)
+	glyphs.add_range (0, num_glyphs - 1);
+      if (is_initial (CLASS_DELETED_GLYPH))
+	glyphs.add (DELETED_GLYPH);
       (this+classTable).collect_glyphs (glyphs, num_glyphs);
       return;
     }
@@ -965,16 +977,20 @@ struct StateTable
     hb_bit_page_t filter;
 
     for (unsigned i = 0; i < num_classes; i++)
-    {
-      const auto &entry = get_entry (STATE_START_OF_TEXT, i);
-      if (new_state (entry.newState) == STATE_START_OF_TEXT &&
-	  !table.is_action_initiable (entry) && !table.is_actionable (entry))
-	continue;
-
-      filter.add (i);
-    }
+      if (is_initial (i))
+	filter.add (i);
 
     // And glyphs in those classes.
+
+    if (filter (CLASS_OUT_OF_BOUNDS) && num_glyphs)
+    {
+      // The class table does not list these; take all but those in other classes.
+      set_t others;
+      (this+classTable).collect_glyphs_filtered (others, num_glyphs, [&] (unsigned klass)
+      { return klass < num_classes && !filter (klass); });
+      glyphs.add_range (0, num_glyphs - 1);
+      glyphs.subtract (others);
+    }
 
     if (filter (CLASS_DELETED_GLYPH))
       glyphs.add (DELETED_GLYPH);
