@@ -439,6 +439,9 @@ struct hb_buffer_t
     merge_out_clusters_impl (start, end);
   }
   HB_INTERNAL void merge_out_clusters_impl (unsigned int start, unsigned int end);
+  HB_INTERNAL void _pass_cluster_flags (bool from_out_buffer,
+					unsigned int start, unsigned int end,
+					unsigned int cluster, unsigned int max_cluster);
   HB_INTERNAL void merge_deleted_cluster_forward (unsigned int i);
   /* Merge clusters for deleting current glyph, and skip it. */
   HB_INTERNAL void delete_glyph ();
