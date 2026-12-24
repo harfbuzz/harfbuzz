@@ -1,2 +1,7 @@
 @font-funcs-=coretext,ft,directwrite # They produce different advances from this heavily subset font
 ../fonts/755160ddba002332349fda3eb999e629d63dccf6.ttf;;U+0A2D,U+0A4D,U+0A30,U+0A42;[gid1=0+594|gid5=0+0|gid3=0+0]
+# Reph goes right before the halant, however many matras precede it.
+../fonts/9a5dface2e5a9804b6417668d61c659ef8e5ab01.ttf;--font-funcs=ot;U+0CB0,U+0CCD,U+0C95,U+0CCA,U+0CCD;[kaknda=0+574|evowelsignknda=0+0|uuvowelsignknda=0+746|rephknda=0+567|viramaknda=0+313]
+../fonts/9a5dface2e5a9804b6417668d61c659ef8e5ab01.ttf;--font-funcs=ot;U+0CB0,U+0CCD,U+0C95,U+0CCB,U+0CCD;[kaknda=0+574|evowelsignknda=0+0|uuvowelsignknda=0+746|lengthmarkknda=0+408|rephknda=0+567|viramaknda=0+313]
+../fonts/45146221d5e27ab8856078c0b95aa3c2c453b224.ttf;--font-funcs=ot;U+0930,U+094D,U+0915,U+0941,U+0947,U+094D;[uni0915=0+711|uni0941=0@-210,0+0|uni09470930094D=0@-293,0+0|uni094D=0@-292,40+0]
+../fonts/45146221d5e27ab8856078c0b95aa3c2c453b224.ttf;--font-funcs=ot;U+0930,U+094D,U+0915,U+0941,U+0947,U+0947,U+0947,U+094D;[uni0915=0+711|uni0941=0@-210,0+0|uni0947=0@-303,0+0|uni0947=0@-303,0+0|uni09470930094D=0@-293,0+0|uni094D=0@-292,40+0]
