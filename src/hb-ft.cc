@@ -189,8 +189,10 @@ static void _hb_ft_hb_font_changed (hb_font_t *font, FT_Face ft_face)
   if (font->x_scale < 0) x_mult = -x_mult;
   if (font->y_scale < 0) y_mult = -y_mult;
 
+  /* INT_MIN has no positive counterpart. */
   if (FT_Set_Char_Size (ft_face,
-			abs (font->x_scale), abs (font->y_scale),
+			abs (hb_max (font->x_scale, -INT_MAX)),
+			abs (hb_max (font->y_scale, -INT_MAX)),
 			0, 0
 #if 0
 		    font->x_ppem * 72 * 64 / font->x_scale,

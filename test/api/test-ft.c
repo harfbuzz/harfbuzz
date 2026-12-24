@@ -904,12 +904,32 @@ test_ft_variations_out_of_range (void)
 }
 #endif
 
+/* The smallest scale has no positive counterpart, and is taken for the next
+ * one.  What FreeType makes of that depends on the size of its long. */
+static void
+test_ft_min_scale (void)
+{
+  hb_face_t *face = hb_test_open_font_file ("fonts/Roboto-Regular.abc.ttf");
+  hb_font_t *font = hb_font_create (face);
+  hb_ft_font_set_funcs (font);
+
+  hb_font_set_scale (font, -INT_MAX, -INT_MAX);
+  hb_position_t expected = hb_font_get_glyph_h_advance (font, 1);
+
+  hb_font_set_scale (font, INT_MIN, INT_MIN);
+  g_assert_cmpint (hb_font_get_glyph_h_advance (font, 1), ==, expected);
+
+  hb_font_destroy (font);
+  hb_face_destroy (face);
+}
+
 int
 main (int argc, char **argv)
 {
   hb_test_init (&argc, &argv);
 
   hb_test_add (test_native_ft_basic);
+  hb_test_add (test_ft_min_scale);
   hb_test_add (test_ft_paint_bitmap_multithreaded);
   hb_test_add (test_native_ft_set_funcs_preserves_load_flags);
   hb_test_add (test_native_ft_set_funcs_immutable);
