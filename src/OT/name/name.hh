@@ -259,7 +259,7 @@ struct NameRecord
 };
 
 static int
-_hb_ot_name_entry_cmp_key (const void *pa, const void *pb, bool exact)
+_hb_ot_name_entry_cmp_key (const void *pa, const void *pb)
 {
   const hb_ot_name_entry_t *a = (const hb_ot_name_entry_t *) pa;
   const hb_ot_name_entry_t *b = (const hb_ot_name_entry_t *) pb;
@@ -276,15 +276,7 @@ _hb_ot_name_entry_cmp_key (const void *pa, const void *pb, bool exact)
   const char *astr = hb_language_to_string (a->language);
   const char *bstr = hb_language_to_string (b->language);
 
-  signed c = strcmp (astr, bstr);
-
-  // 'a' is the user request, and 'b' is string in the font.
-  // If eg. user asks for "en-us" and font has "en", approve.
-  if (!exact && c &&
-      hb_language_matches (b->language, a->language))
-    return 0;
-
-  return c;
+  return strcmp (astr, bstr);
 }
 
 static int
@@ -292,7 +284,7 @@ _hb_ot_name_entry_cmp (const void *pa, const void *pb)
 {
   /* Compare by name_id, then language, then score, then index. */
 
-  int v = _hb_ot_name_entry_cmp_key (pa, pb, true);
+  int v = _hb_ot_name_entry_cmp_key (pa, pb);
   if (v)
     return v;
 
@@ -521,24 +513,49 @@ struct name
 
     hb_blob_ptr_t<name> borrow_sanitized_table () const { return table; }
 
+    /* Finds the name in the language, or else in a language that refines
+     * it, or else in those of each shorter prefix of the language: for
+     * "en-ca", "en-ca" then "en", which takes "en-us" and "en-gb" too.
+     * The best-encoded one is chosen, then the first in the font. */
     int get_index (hb_ot_name_id_t  name_id,
 		   hb_language_t    language,
 		   unsigned int    *width=nullptr) const
     {
-      const hb_ot_name_entry_t key = {name_id, {0}, language};
-      const hb_ot_name_entry_t *entry = hb_bsearch (key, (const hb_ot_name_entry_t *) this->names,
-						    this->names.length,
-						    sizeof (hb_ot_name_entry_t),
-						    _hb_ot_name_entry_cmp_key,
-						    true);
-
-      if (!entry)
+      const hb_ot_name_entry_t *entry = nullptr;
+      const char *request = hb_language_to_string (language);
+      if (request)
       {
-	entry = hb_bsearch (key, (const hb_ot_name_entry_t *) this->names,
-			    this->names.length,
-			    sizeof (hb_ot_name_entry_t),
-			    _hb_ot_name_entry_cmp_key,
-			    false);
+	/* The entries with the name ID; they are sorted by it. */
+	unsigned start = 0, end = this->names.length;
+	while (start < end)
+	{
+	  unsigned mid = start + (end - start) / 2;
+	  if (this->names[mid].name_id < name_id) start = mid + 1;
+	  else end = mid;
+	}
+	end = start;
+	while (end < this->names.length && this->names[end].name_id == name_id)
+	  end++;
+
+	for (unsigned len = strlen (request); !entry;)
+	{
+	  for (unsigned i = start; i < end; i++)
+	  {
+	    const hb_ot_name_entry_t &candidate = this->names[i];
+	    const char *l = hb_language_to_string (candidate.language);
+	    if (strncmp (l, request, len) != 0 || (l[len] && l[len] != '-'))
+	      continue;
+	    if (!entry ||
+		candidate.entry_score < entry->entry_score ||
+		(candidate.entry_score == entry->entry_score &&
+		 candidate.entry_index < entry->entry_index))
+	      entry = &candidate;
+	  }
+	  /* Shorten to the next prefix. */
+	  while (len && request[len - 1] != '-') len--;
+	  if (!len) break;
+	  len--;
+	}
       }
 
       if (!entry)

@@ -89,12 +89,14 @@ test_ot_name (void)
   char text[10];
   unsigned int text_size = 10;
   entries = hb_ot_name_list_names (face, &num_entries);
-  g_assert_cmpuint (12, ==, num_entries);
-  name_id = entries[3].name_id;
+  /* Mac English and Windows US English, six names each. */
+  g_assert_cmpuint (24, ==, num_entries);
+  g_assert_cmpstr (hb_language_to_string (entries[6].language), ==, "en");
+  name_id = entries[7].name_id;
   g_assert_cmpuint (3, ==, name_id);
-  lang = entries[3].language;
+  lang = entries[7].language;
 
-  g_assert_cmpstr (hb_language_to_string (lang), ==, "en");
+  g_assert_cmpstr (hb_language_to_string (lang), ==, "en-us");
   g_assert_cmpuint (27, ==, hb_ot_name_get_utf8 (face, name_id, lang, &text_size, text));
   g_assert_cmpuint (9, ==, text_size);
   g_assert_cmpstr (text, ==, "FontForge");
@@ -106,6 +108,58 @@ test_ot_name (void)
   g_assert_cmpuint (0, ==, hb_ot_name_get_utf8 (face, name_id, hb_language_from_string ("fa_IR", -1), &text_size, text));
 }
 
+static void
+test_ot_name_regions (void)
+{
+  /* A family name in Mac English, Windows US English and Windows UK
+   * English. */
+  static const char name_table[] =
+    "\x00\x00" "\x00\x03" "\x00\x2A"				/* format, count, stringOffset */
+    "\x00\x01" "\x00\x00" "\x00\x00" "\x00\x01" "\x00\x03" "\x00\x00"	/* Mac, Roman, English, family */
+    "\x00\x03" "\x00\x01" "\x04\x09" "\x00\x01" "\x00\x04" "\x00\x03"	/* Windows, Unicode BMP, en-US */
+    "\x00\x03" "\x00\x01" "\x08\x09" "\x00\x01" "\x00\x04" "\x00\x07"	/* Windows, Unicode BMP, en-GB */
+    "Mac" "\x00U\x00S" "\x00U\x00K";
+  hb_face_t *builder = hb_face_builder_create ();
+  hb_blob_t *blob = hb_blob_create (name_table, sizeof (name_table) - 1,
+				    HB_MEMORY_MODE_READONLY, NULL, NULL);
+  hb_face_builder_add_table (builder, HB_TAG ('n','a','m','e'), blob);
+  hb_blob_destroy (blob);
+  blob = hb_face_reference_blob (builder);
+  hb_face_destroy (builder);
+  hb_face_t *regions_face = hb_face_create (blob, 0);
+  hb_blob_destroy (blob);
+
+  unsigned int num_entries;
+  const hb_ot_name_entry_t *entries = hb_ot_name_list_names (regions_face, &num_entries);
+  g_assert_cmpuint (3, ==, num_entries);
+  g_assert_cmpstr (hb_language_to_string (entries[0].language), ==, "en");
+  g_assert_cmpstr (hb_language_to_string (entries[1].language), ==, "en-gb");
+  g_assert_cmpstr (hb_language_to_string (entries[2].language), ==, "en-us");
+
+  static const struct { const char *language; const char *name; } tests[] =
+  {
+    {NULL, "US"},	/* Defaults to "en", which takes the best-encoded,
+			 * first-in-the-font English: US. */
+    {"en", "US"},
+    {"en-US", "US"},
+    {"en-GB", "UK"},
+    {"en-CA", "US"},	/* Falls back to "en". */
+    {"fr", ""},
+  };
+  for (unsigned i = 0; i < G_N_ELEMENTS (tests); i++)
+  {
+    char text[8];
+    unsigned int text_size = sizeof (text);
+    hb_language_t language = tests[i].language ?
+			     hb_language_from_string (tests[i].language, -1) :
+			     HB_LANGUAGE_INVALID;
+    hb_ot_name_get_utf8 (regions_face, HB_OT_NAME_ID_FONT_FAMILY, language, &text_size, text);
+    g_assert_cmpstr (text, ==, tests[i].name);
+  }
+
+  hb_face_destroy (regions_face);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -114,6 +168,7 @@ main (int argc, char **argv)
 
   hb_test_add (test_ot_layout_feature_get_name_ids_and_characters);
   hb_test_add (test_ot_name);
+  hb_test_add (test_ot_name_regions);
 
   face = hb_test_open_font_file ("fonts/cv01.otf");
   status = hb_test_run ();

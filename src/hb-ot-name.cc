@@ -111,6 +111,11 @@ hb_ot_name_get_utf (hb_face_t       *face,
  *
  * Fetches a font name from the OpenType 'name' table.
  * If @language is #HB_LANGUAGE_INVALID, English ("en") is assumed.
+ * The name is looked up in @language or a more specific language, and
+ * if there is none, in each shorter prefix of @language in turn: for
+ * "en-ca", in "en-ca" and then in "en", "en-us", "en-gb" and so on.
+ * Among several, the best-encoded record is chosen, and then the first in
+ * the font.
  * Returns string in UTF-8 encoding. A NUL terminator is always written
  * for convenience, and isn't included in the output @text_size.
  *
@@ -142,6 +147,11 @@ hb_ot_name_get_utf8 (hb_face_t       *face,
  *
  * Fetches a font name from the OpenType 'name' table.
  * If @language is #HB_LANGUAGE_INVALID, English ("en") is assumed.
+ * The name is looked up in @language or a more specific language, and
+ * if there is none, in each shorter prefix of @language in turn: for
+ * "en-ca", in "en-ca" and then in "en", "en-us", "en-gb" and so on.
+ * Among several, the best-encoded record is chosen, and then the first in
+ * the font.
  * Returns string in UTF-16 encoding. A NUL terminator is always written
  * for convenience, and isn't included in the output @text_size.
  *
@@ -172,6 +182,11 @@ hb_ot_name_get_utf16 (hb_face_t       *face,
  *
  * Fetches a font name from the OpenType 'name' table.
  * If @language is #HB_LANGUAGE_INVALID, English ("en") is assumed.
+ * The name is looked up in @language or a more specific language, and
+ * if there is none, in each shorter prefix of @language in turn: for
+ * "en-ca", in "en-ca" and then in "en", "en-us", "en-gb" and so on.
+ * Among several, the best-encoded record is chosen, and then the first in
+ * the font.
  * Returns string in UTF-32 encoding. A NUL terminator is always written
  * for convenience, and isn't included in the output @text_size.
  *
