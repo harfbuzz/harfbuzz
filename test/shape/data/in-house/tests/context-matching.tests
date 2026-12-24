@@ -10,3 +10,12 @@
 ../fonts/36f8e7f3b4f54efaa6bfd8225893022dc0041915.ttf;;U+0066,U+0069;[.notdef=0+900|.notdef=1+900]
 ../fonts/ecc344a5fa31c4d69350231bb3b96cc693646089.ttf;;U+0041;[.notdef=0+900]
 ../fonts/ecc344a5fa31c4d69350231bb3b96cc693646089.ttf;;U+0066,U+0069;[.notdef=0+900|.notdef=1+900]
+
+# Text that could complete a contextual or cursive match is unsafe to concat.
+../fonts/929b728381d4773130ace95454b7670aefbda6fc.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0078;[1=0+600#2]
+../fonts/929b728381d4773130ace95454b7670aefbda6fc.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0078,U+0079;[1=0+600#2|2=1+700#2]
+../fonts/0b133cfe212a8f76d860185437ca50dadef68da9.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0078;[1=0+600#2]
+../fonts/0b133cfe212a8f76d860185437ca50dadef68da9.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0078,U+0079;[1=0+600#2|2=1+700#2]
+../fonts/5ccb9f807088fb41a1d38684fc90dd41d9924e15.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0078;[1=0+600#2]
+../fonts/5ccb9f807088fb41a1d38684fc90dd41d9924e15.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0078,U+0079;[1=0+600#2|2=1+700#2]
+../fonts/152825a19abd4a3094a41c9e4b4de5e2577dd1df.ttf;--direction=rtl --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0020,U+FEE4;[32=1+716#2|1=0+37#2]
