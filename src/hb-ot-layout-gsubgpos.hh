@@ -2327,6 +2327,53 @@ static bool match_input (hb_ot_apply_context_t *c,
 
   return_trace (true);
 }
+
+/* Ligature ids have three bits, so not every ligature in the buffer can have
+ * its own.  GPOS compares those of a base and its marks, so skip the ones in
+ * use from the previous base to the next.  If all are, use the one furthest
+ * away.  Matching input also compares ids, at any distance, so keep counting
+ * instead of using the lowest. */
+static inline unsigned
+_hb_allocate_lig_id (hb_buffer_t *buffer, unsigned match_end)
+{
+  /* Limits the work on long runs of marks. */
+  constexpr unsigned MAX_DISTANCE = 32;
+
+  unsigned used = 1; /* Zero means no ligature. */
+  auto add = [&] (const hb_glyph_info_t &info)
+  {
+    unsigned new_used = used | (1u << _hb_glyph_info_get_lig_id (&info));
+    if (unlikely (new_used == 0xFF)) return false;
+    used = new_used;
+    return true;
+  };
+  /* Glyphs that GPOS can look past when it searches for a base or mark. */
+  auto skippable = [] (const hb_glyph_info_t &info)
+  {
+    return _hb_glyph_info_is_mark (&info) ||
+	   _hb_glyph_info_is_default_ignorable (&info) ||
+	   (_hb_glyph_info_multiplied (&info) && _hb_glyph_info_get_lig_comp (&info));
+  };
+
+  bool more = true;
+  for (unsigned i = buffer->idx; more && i < match_end; i++)
+    more = add (buffer->info[i]);
+
+  unsigned end = hb_min (buffer->len, match_end + MAX_DISTANCE);
+  for (unsigned i = match_end; more && i < end; i++)
+    more = add (buffer->info[i]) && skippable (buffer->info[i]);
+
+  unsigned start = buffer->out_len - hb_min (buffer->out_len, MAX_DISTANCE);
+  for (unsigned i = buffer->out_len; more && i > start; i--)
+    more = add (buffer->out_info[i - 1]) && skippable (buffer->out_info[i - 1]);
+
+  unsigned lig_id;
+  do
+    lig_id = buffer->next_serial () & 0x07;
+  while (used & (1u << lig_id));
+  return lig_id;
+}
+
 static inline bool ligate_input (hb_ot_apply_context_t *c,
 				 unsigned int count, /* Including the first glyph */
 				 unsigned int match_end,
@@ -2383,7 +2430,7 @@ static inline bool ligate_input (hb_ot_apply_context_t *c,
   bool is_ligature = !is_base_ligature && !is_mark_ligature;
 
   unsigned int klass = is_ligature ? HB_OT_LAYOUT_GLYPH_PROPS_LIGATURE : 0;
-  unsigned int lig_id = is_ligature ? _hb_allocate_lig_id (buffer) : 0;
+  unsigned int lig_id = is_ligature ? _hb_allocate_lig_id (buffer, match_end) : 0;
   unsigned int last_lig_id = _hb_glyph_info_get_lig_id (&buffer->cur());
   unsigned int last_num_components = _hb_glyph_info_get_lig_num_comps (&buffer->cur());
   unsigned int components_so_far = last_num_components;
