@@ -44,32 +44,32 @@ struct hb_number_parser_t
     {
       case Start:
 	if (c == '+' || c == '-') { neg = (c == '-'); state = Sign; pos++; return true; }
-	if ('0' <= c && c <= '9') { value = value * 10. + (c - '0'); state = IntDigits; pos++; return true; }
+	if ('0' <= c && c <= '9') { add_int_digit (c - '0'); state = IntDigits; pos++; return true; }
 	if (c == '.') { state = AfterDotFromStart; pos++; return true; }
 	return false;
 
       case Sign:
-	if ('0' <= c && c <= '9') { value = value * 10. + (c - '0'); state = IntDigits; pos++; return true; }
+	if ('0' <= c && c <= '9') { add_int_digit (c - '0'); state = IntDigits; pos++; return true; }
 	if (c == '.') { state = AfterDotFromStart; pos++; return true; }
 	return false;
 
       case IntDigits:
-	if ('0' <= c && c <= '9') { value = value * 10. + (c - '0'); pos++; return true; }
+	if ('0' <= c && c <= '9') { add_int_digit (c - '0'); pos++; return true; }
 	if (c == '.') { state = AfterDotFromInt; pos++; return true; }
 	if (c == 'e' || c == 'E') { enter_exponent (); return true; }
 	return false;
 
       case AfterDotFromInt:
-	if ('0' <= c && c <= '9') { fraction.add (c - '0'); state = FracDigits; pos++; return true; }
+	if ('0' <= c && c <= '9') { add_fraction_digit (c - '0'); state = FracDigits; pos++; return true; }
 	if (c == 'e' || c == 'E') { enter_exponent (); return true; }
 	return false;
 
       case AfterDotFromStart:
-	if ('0' <= c && c <= '9') { fraction.add (c - '0'); state = FracDigits; pos++; return true; }
+	if ('0' <= c && c <= '9') { add_fraction_digit (c - '0'); state = FracDigits; pos++; return true; }
 	return false;
 
       case FracDigits:
-	if ('0' <= c && c <= '9') { fraction.add (c - '0'); pos++; return true; }
+	if ('0' <= c && c <= '9') { add_fraction_digit (c - '0'); pos++; return true; }
 	if (c == 'e' || c == 'E') { enter_exponent (); return true; }
 	return false;
 
@@ -87,9 +87,10 @@ struct hb_number_parser_t
       case ExpDigits:
 	if ('0' <= c && c <= '9')
 	{
-	  constexpr unsigned MAX_EXP = 0x7FFu; /* 2^11-1 */
-	  if (likely (exp * 10 + (c - '0') <= MAX_EXP)) exp = exp * 10 + (c - '0');
-	  else exp_overflow = true;
+	  /* Saturate instead of overflowing; get_value() only needs to
+	   * know the exponent is far outside the double range, unless
+	   * exp_adjust (from a very long mantissa) cancels it. */
+	  if (likely (exp <= (INT64_MAX - 9) / 10)) exp = exp * 10 + (c - '0');
 	  pos++;
 	  return true;
 	}
@@ -118,28 +119,28 @@ struct hb_number_parser_t
      * but exp_overflow didn't fire.  Preserves -0.0 for "-0e<...>". */
     if (v == 0) return v;
 
-    if (unlikely (exp_overflow))
+    /* Net exponent: the explicit exponent plus the adjustment for
+     * mantissa digits that could not be accumulated without
+     * overflowing/underflowing the double mantissa (e.g. the
+     * 400-digit mantissa in "1" followed by 400 zeros and "e-400",
+     * whose value is 1, not infinity).  Apply it in 1e308 chunks;
+     * the loop ends after a few iterations once v saturates to
+     * infinity or zero, however large the exponent is. */
+    int64_t e = (exp_neg ? -exp : exp) + exp_adjust;
+    while (e > 308 && v != HUGE_VAL && v != -HUGE_VAL)
     {
-      if (exp_neg) return neg ? -.0 : .0;
-      else         return neg ? -HUGE_VAL : HUGE_VAL;
+      v *= 1e308;
+      e -= 308;
     }
-
-    if (exp)
+    while (e < -308 && v != 0)
     {
-      unsigned e = exp;
-      if (exp_neg)
-      {
-	/* 10^308 is the largest finite power of ten, so two reductions of 308 suffice. */
-	if (unlikely (e > 308))
-	{
-	  v /= 1e308; e -= 308;
-	  if (unlikely (e > 308)) { v /= 1e308; e -= 308; }
-	}
-	v /= hb_pow10 (e);
-      }
-      else
-	v *= hb_pow10 (e);
+      v /= 1e308;
+      e += 308;
     }
+    if (e > 0)
+      v *= hb_pow10 ((unsigned) (e > 308 ? 308 : e));
+    else if (e < 0)
+      v /= hb_pow10 ((unsigned) (-e > 308 ? 308 : -e));
     return v;
   }
 
@@ -169,6 +170,8 @@ private:
     }
 
     bool is_empty () const { return !count; }
+    bool is_zero () const { return !fraction; }
+    unsigned get_count () const { return count; }
 
   private:
     unsigned count = 0;
@@ -185,9 +188,40 @@ private:
   } state = Start, pre_exp_state = Start;
 
   double value = 0;
-  unsigned exp = 0;
-  bool neg = false, exp_neg = false, exp_overflow = false, exp_speculation_active = false;
+  int64_t exp = 0;
+  int64_t exp_adjust = 0;
+  bool neg = false, exp_neg = false, exp_speculation_active = false;
   size_t pos = 0, pre_exp_pos = 0;
+
+  void add_int_digit (int digit)
+  {
+    /* Stop accumulating before the mantissa can overflow to
+     * infinity; each further integer digit is a factor of ten
+     * accounted for in exp_adjust instead. */
+    if (likely (value <= 1e307))
+      value = value * 10. + digit;
+    else
+      exp_adjust++;
+  }
+
+  void add_fraction_digit (int digit)
+  {
+    /* With a zero integer part, a long run of fraction leading
+     * zeros would underflow fraction.get_value() to zero before
+     * a positive exponent could recover it.  Count only the
+     * first 300 such zeros in the fraction and account for the
+     * rest in exp_adjust.  With a nonzero integer part those
+     * digits are negligible and are simply dropped. */
+    if (unlikely (fraction.is_zero () && fraction.get_count () >= 300))
+    {
+      if (value == 0 && digit == 0)
+	exp_adjust--;
+      else if (value == 0)
+	fraction.add (digit);
+      return;
+    }
+    fraction.add (digit);
+  }
 
   void enter_exponent ()
   {
@@ -205,7 +239,6 @@ private:
     pos = pre_exp_pos;
     exp = 0;
     exp_neg = false;
-    exp_overflow = false;
     exp_speculation_active = false;
   }
 };

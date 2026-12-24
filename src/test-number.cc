@@ -1905,6 +1905,40 @@ test_parse_double (void)
     hb_always_assert (pv == strtod (str, nullptr));
     hb_always_assert (pp == end);
   }
+  /* Long mantissa cancelled by the exponent: accumulating the
+   * integer part into a double used to overflow to infinity
+   * before the negative exponent was applied, so this returned
+   * infinity instead of 1. */
+  {
+    char str[1 + 400 + 5 + 1];
+    str[0] = '1';
+    memset (str + 1, '0', 400);
+    memcpy (str + 401, "e-400", 6);
+    const char *pp = str;
+    const char *end = str + 406;
+    double pv;
+    hb_always_assert (hb_parse_double (&pp, end, &pv));
+    hb_always_assert (almost_equal (pv, 1.0));
+    hb_always_assert (pp == end);
+    hb_always_assert (almost_equal (pv, strtod (str, nullptr)));
+  }
+  /* Same, in the other direction: fraction leading zeros used to
+   * underflow the fraction to zero before the positive exponent
+   * was applied, so this returned 0 instead of 1. */
+  {
+    char str[2 + 350 + 1 + 4 + 1];
+    str[0] = '0'; str[1] = '.';
+    memset (str + 2, '0', 350);
+    str[352] = '1';
+    memcpy (str + 353, "e351", 5);
+    const char *pp = str;
+    const char *end = str + 357;
+    double pv;
+    hb_always_assert (hb_parse_double (&pp, end, &pv));
+    hb_always_assert (almost_equal (pv, 1.0));
+    hb_always_assert (pp == end);
+    hb_always_assert (almost_equal (pv, strtod (str, nullptr)));
+  }
   /* Zero mantissa, exponent in (308, MAX_EXP]: _pow10 returns HUGE_VAL
    * but exp_overflow doesn't fire, so 0 * inf must short-circuit to 0
    * rather than producing nan. */
