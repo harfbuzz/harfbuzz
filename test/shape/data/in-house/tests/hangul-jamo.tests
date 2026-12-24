@@ -21,3 +21,11 @@
 ../fonts/30a951cae79125d340a32761e2d710ed4c62cdc6.ttf;--cluster-level=2 --show-flags --unsafe-to-concat --verify;U+AC00,U+11EB,U+AC00,U+11EB,U+AC00,U+11EB,U+AC00,U+11EB,U+AC00,U+11EB,U+AC00,U+11EB;[L.alt=0+500|V.alt=0+500|T.alt=1+500#3|L.alt=2+500|V.alt=2+500|T.alt=3+500#3|L.alt=4+500|V.alt=4+500|T.alt=5+500#3|L.alt=6+500|V.alt=6+500|T.alt=7+500#3|L.alt=8+500|V.alt=8+500|T.alt=9+500#3|L.alt=10+500|V.alt=10+500|T.alt=11+500#3]
 ../fonts/30a951cae79125d340a32761e2d710ed4c62cdc6.ttf;--cluster-level=3 --show-flags --unsafe-to-concat --verify;U+AC00,U+11EB;[L.alt=0+500|V.alt=0+500|T.alt=0+500]
 ../fonts/30a951cae79125d340a32761e2d710ed4c62cdc6.ttf;--cluster-level=3 --show-flags --unsafe-to-concat --verify;U+AC00,U+11EB,U+AC00,U+11EB,U+AC00,U+11EB,U+AC00,U+11EB,U+AC00,U+11EB,U+AC00,U+11EB;[L.alt=0+500|V.alt=0+500|T.alt=0+500|L.alt=2+500|V.alt=2+500|T.alt=2+500|L.alt=4+500|V.alt=4+500|T.alt=4+500|L.alt=6+500|V.alt=6+500|T.alt=6+500|L.alt=8+500|V.alt=8+500|T.alt=8+500|L.alt=10+500|V.alt=10+500|T.alt=10+500]
+# Lone vowels, finals and tone marks would join a preceding syllable.
+../fonts/a53a0cec5cfac404bf7c80197ef00aada39388ed.ttf;--font-funcs=ot --no-glyph-names --show-flags --unsafe-to-concat;U+AC00,U+0020,U+11A8;[5=0+1000|1=1+1000|4=2+1000#2]
+../fonts/a53a0cec5cfac404bf7c80197ef00aada39388ed.ttf;--font-funcs=ot --no-glyph-names --show-flags --unsafe-to-concat;U+1100,U+0020,U+1161;[2=0+1000|1=1+1000|3=2+1000#2]
+../fonts/a53a0cec5cfac404bf7c80197ef00aada39388ed.ttf;--font-funcs=ot --no-glyph-names --show-flags --unsafe-to-concat;U+AC00,U+0020,U+302E;[5=0+1000|1=1+1000#2|7=1@-500,0+0#2|8=1+1000#2]
+../fonts/3240b3e24ac2c694162a199eb7006257e7b7f194.ttf;--font-funcs=ot --no-glyph-names --show-flags --unsafe-to-concat;U+AC00,U+11FF;[4=0+1000|3=1+1000#3]
+# In a reversed run the preceding glyph carries the flag.
+../fonts/a53a0cec5cfac404bf7c80197ef00aada39388ed.ttf;--font-funcs=ot --no-glyph-names --show-flags --unsafe-to-concat --script=hang --direction=rtl;U+11A8,U+0020,U+AC00;[5=2+1000|1=1+1000#2|4=0+1000]
+../fonts/a53a0cec5cfac404bf7c80197ef00aada39388ed.ttf;--font-funcs=ot --no-glyph-names --show-flags --unsafe-to-concat --script=hang --direction=rtl;U+302E,U+0020,U+AC00;[5=2+1000|1=1+1000#3|7=0@-500,0+0#2|8=0+1000#2]
