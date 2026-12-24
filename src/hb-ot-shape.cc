@@ -627,7 +627,11 @@ hb_form_clusters (hb_buffer_t *buffer)
 
 /* The native direction of a run can depend on it having a letter, or a number
  * with no letter.  Flag the breaks that would leave a piece without the
- * character that decided it, if the piece would then get another direction. */
+ * character that decided it, if the piece would then get another direction.
+ *
+ * Joining two runs can change the direction as well.  That is not flagged
+ * unsafe-to-concat; it takes joining a number to text that is not one, in a
+ * right-to-left script marked left-to-right. */
 static void
 hb_flag_native_direction (hb_buffer_t *buffer,
 			  bool by_letter /* Otherwise, by number. */)
