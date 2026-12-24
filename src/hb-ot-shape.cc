@@ -533,11 +533,15 @@ hb_set_unicode_props (hb_buffer_t *buffer,
     }
     /* Regional_Indicators are hairy as hell...
      * https://github.com/harfbuzz/harfbuzz/issues/2265 */
-    else if (unlikely (i && _hb_codepoint_is_regional_indicator (info[i].codepoint)))
+    else if (unlikely (_hb_codepoint_is_regional_indicator (info[i].codepoint)))
     {
-      if (_hb_codepoint_is_regional_indicator (info[i - 1].codepoint) &&
+      if (i &&
+	  _hb_codepoint_is_regional_indicator (info[i - 1].codepoint) &&
 	  !_hb_glyph_info_is_continuation (&info[i - 1]))
 	_hb_glyph_info_set_continuation (&info[i], buffer);
+      else
+	/* An unpaired one before it would change the pairing. */
+	buffer->unsafe_to_concat (i, i + 1);
     }
 #ifndef HB_NO_EMOJI_SEQUENCES
     else if (unlikely (_hb_glyph_info_is_zwj (&info[i])))
@@ -572,6 +576,11 @@ hb_set_unicode_props (hb_buffer_t *buffer,
     else if (unlikely (info[i].codepoint == 0x2044u /* FRACTION SLASH */))
       buffer->scratch_flags |= HB_BUFFER_SCRATCH_FLAG_HAS_FRACTION_SLASH;
   }
+
+  /* Text before the buffer would take the first character into its last
+   * grapheme.  Later continuations are flagged when forming clusters. */
+  if (count && _hb_glyph_info_is_continuation (&info[0]))
+    buffer->unsafe_to_concat (0, 1);
 }
 
 static void
