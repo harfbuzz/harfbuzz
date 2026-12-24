@@ -666,6 +666,21 @@ hb_buffer_t::merge_out_clusters_impl (unsigned int start,
   for (unsigned int i = start; i < end; i++)
     set_cluster (out_info[i], cluster);
 }
+/* Merge the cluster of info[i], about to be deleted, into the next one.
+ * If the result starts where the deleted one did, it takes its flags. */
+void
+hb_buffer_t::merge_deleted_cluster_forward (unsigned int i)
+{
+  unsigned int cluster = info[i].cluster;
+  unsigned int mask = info[i].mask & HB_GLYPH_FLAG_DEFINED;
+  bool keep_flags = cluster < info[i + 1].cluster;
+
+  merge_clusters (i, i + 2);
+
+  if (keep_flags && mask)
+    for (i++; i < len && info[i].cluster == cluster; i++)
+      info[i].mask |= mask;
+}
 void
 hb_buffer_t::delete_glyph ()
 {
@@ -700,7 +715,7 @@ hb_buffer_t::delete_glyph ()
   if (idx + 1 < len)
   {
     /* Merge cluster forward. */
-    merge_clusters (idx, idx + 2);
+    merge_deleted_cluster_forward (idx);
     goto done;
   }
 
@@ -745,7 +760,7 @@ hb_buffer_t::delete_glyphs_inplace (bool (*filter) (const hb_glyph_info_t *info)
       }
 
       if (i + 1 < count)
-	merge_clusters (i, i + 2); /* Merge cluster forward. */
+	merge_deleted_cluster_forward (i); /* Merge cluster forward. */
 
       continue;
     }
