@@ -390,6 +390,7 @@ hb_ot_map_builder_t::compile (hb_ot_map_t                  &m,
 	      lookups.arrayZ[j].random_shift = lookups.arrayZ[i].random_shift;
 	    lookups.arrayZ[j].auto_zwnj &= lookups.arrayZ[i].auto_zwnj;
 	    lookups.arrayZ[j].auto_zwj &= lookups.arrayZ[i].auto_zwj;
+	    lookups.arrayZ[j].per_syllable |= lookups.arrayZ[i].per_syllable;
 	  }
 	lookups.shrink (j + 1);
       }
