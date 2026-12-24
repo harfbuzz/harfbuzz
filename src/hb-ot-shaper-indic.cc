@@ -418,20 +418,6 @@ setup_masks_indic (const hb_ot_shape_plan_t *plan HB_UNUSED,
     set_indic_properties (info[i]);
 }
 
-/* Flag the internal cluster boundary before a syllable in shaping order.
- * When the run was reversed the preceding glyph carries it in input order. */
-static inline void
-unsafe_to_concat_before (const hb_ot_shape_plan_t *plan,
-			 hb_buffer_t *buffer,
-			 unsigned start)
-{
-  if (!start || buffer->info[start - 1].cluster == buffer->info[start].cluster)
-    return;
-
-  unsigned i = plan->props.direction == buffer->props.direction ? start : start - 1;
-  buffer->unsafe_to_concat (i, i + 1);
-}
-
 static bool
 setup_syllables_indic (const hb_ot_shape_plan_t *plan,
 		       hb_font_t *font HB_UNUSED,
@@ -443,11 +429,11 @@ setup_syllables_indic (const hb_ot_shape_plan_t *plan,
   {
     hb_syllabic_record_cut (buffer, start, end);
     buffer->unsafe_to_break (start, end);
-
-    /* A standalone ZWJ can become part of a preceding consonant syllable. */
-    if (unlikely (buffer->info[start].indic_category() == I_Cat(ZWJ)))
-      unsafe_to_concat_before (plan, buffer, start);
   }
+  hb_syllabic_flag_open_syllables (plan, buffer,
+				   FLAG64 (I_Cat(H)) | FLAG64 (I_Cat(Repha)) | FLAG64 (I_Cat(CS)),
+				   FLAG64 (I_Cat(ZWJ)) | FLAG64 (I_Cat(ZWNJ)),
+				   I_Cat(ZWJ));
   return false;
 }
 
@@ -1479,7 +1465,7 @@ final_reordering_syllable_indic (const hb_ot_shape_plan_t *plan,
       buffer->unsafe_to_break (start - 1, start + 1);
 
     /* A different neighbor can change both 'init' and the break flag. */
-    unsafe_to_concat_before (plan, buffer, start);
+    hb_syllabic_unsafe_to_concat_before (plan, buffer, start);
   }
 }
 

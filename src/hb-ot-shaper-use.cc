@@ -324,6 +324,12 @@ setup_syllables_use (const hb_ot_shape_plan_t *plan,
     hb_syllabic_record_cut (buffer, start, end);
     buffer->unsafe_to_break (start, end);
   }
+  hb_syllabic_flag_open_syllables (plan, buffer,
+				   FLAG64 (USE(H)) | FLAG64 (USE(HVM)) | FLAG64 (USE(IS)) |
+				   FLAG64 (USE(Sk)) | FLAG64 (USE(R)) | FLAG64 (USE(CS)) |
+				   FLAG64 (USE(HN)) | FLAG64 (USE(J)) | FLAG64 (USE(SB)),
+				   FLAG64 (USE(ZWNJ)) | FLAG64 (USE(J)) | FLAG64 (USE(SE)),
+				   USE(CGJ));
   setup_rphf_mask (plan, buffer);
   setup_topographical_masks (plan, buffer);
   return false;

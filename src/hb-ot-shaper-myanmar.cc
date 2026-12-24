@@ -151,7 +151,7 @@ setup_masks_myanmar (const hb_ot_shape_plan_t *plan HB_UNUSED,
 }
 
 static bool
-setup_syllables_myanmar (const hb_ot_shape_plan_t *plan HB_UNUSED,
+setup_syllables_myanmar (const hb_ot_shape_plan_t *plan,
 			 hb_font_t *font HB_UNUSED,
 			 hb_buffer_t *buffer)
 {
@@ -162,6 +162,9 @@ setup_syllables_myanmar (const hb_ot_shape_plan_t *plan HB_UNUSED,
     hb_syllabic_record_cut (buffer, start, end);
     buffer->unsafe_to_break (start, end);
   }
+  hb_syllabic_flag_open_syllables (plan, buffer,
+				   FLAG64 (M_Cat(H)) | FLAG64 (M_Cat(CS)),
+				   FLAG64 (M_Cat(ZWJ)) | FLAG64 (M_Cat(ZWNJ)));
   return false;
 }
 
