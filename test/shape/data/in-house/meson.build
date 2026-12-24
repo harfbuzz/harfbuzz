@@ -13,6 +13,7 @@ in_house_tests = [
   'arabic-stch.tests',
   'automatic-fractions.tests',
   'cluster.tests',
+  'cmap-macroman.tests',
   'collections.tests',
   'color-fonts.tests',
   'context-matching.tests',

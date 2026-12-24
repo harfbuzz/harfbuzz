@@ -182,7 +182,7 @@ static inline uint8_t unicode_to_macroman (hb_codepoint_t u)
     { 0xFB02, 0xDF },
   };
   auto *c = hb_bsearch (u, mapping, ARRAY_LENGTH (mapping), sizeof (mapping[0]),
-			_hb_cmp_operator<uint16_t, uint16_t>);
+			_hb_cmp_operator<hb_codepoint_t, uint16_t>);
   return c ? c->macroman : 0;
 }
 
