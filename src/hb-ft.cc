@@ -210,6 +210,11 @@ static void _hb_ft_hb_font_changed (hb_font_t *font, FT_Face ft_face)
     /* This contains the sign that was previously in x_mult/y_mult. */
     x_mult = (float) font->x_scale / x_scale;
     y_mult = (float) font->y_scale / y_scale;
+
+    /* Within 16.16, which a large scale over small bitmaps is not.  Not down
+     * to -0x8000: FreeType 2.15.0 drops a matrix that has that in it. */
+    x_mult = hb_clamp (x_mult, -32767.f, 32767.f);
+    y_mult = hb_clamp (y_mult, -32767.f, 32767.f);
 #endif
   }
   else

@@ -857,6 +857,33 @@ test_native_ft_v_metrics_batched (void)
   cleanup_freetype ();
 }
 
+/* As in hb-ft.cc: without this, bitmap fonts are not scaled. */
+#ifdef HAVE_FT_GET_TRANSFORM
+static void
+test_ft_bitmap_transform_out_of_range (void)
+{
+  /* Its bitmaps are 109 pixels per em. */
+  hb_face_t *face = hb_test_open_font_file ("fonts/NotoColorEmoji.subset.ttf");
+  hb_font_t *font = hb_font_create (face);
+  hb_ft_font_set_funcs (font);
+
+  /* A multiplier too large for 16.16 stays as close as it can. */
+  for (int sign = 1; sign >= -1; sign -= 2)
+  {
+    hb_font_set_scale (font, sign * INT_MAX, -sign * INT_MAX);
+    hb_ft_hb_font_changed (font);
+
+    FT_Matrix matrix;
+    FT_Get_Transform (hb_ft_font_get_ft_face (font), &matrix, NULL);
+    g_assert_cmpint (matrix.xx, ==, sign * 32767 * 65536);
+    g_assert_cmpint (matrix.yy, ==, -sign * 32767 * 65536);
+  }
+
+  hb_font_destroy (font);
+  hb_face_destroy (face);
+}
+#endif
+
 /* As in hb-ft.cc: without these, FreeType is not told the coordinates. */
 #if defined(HAVE_FT_GET_VAR_BLEND_COORDINATES) && !defined(HB_NO_VAR)
 static hb_position_t
@@ -921,6 +948,9 @@ main (int argc, char **argv)
   hb_test_add (test_native_ft_create_from_blob_table_outlives_face);
   hb_test_add (test_static_ft_library_multithreaded);
   hb_test_add (test_native_ft_v_metrics_cache);
+#ifdef HAVE_FT_GET_TRANSFORM
+  hb_test_add (test_ft_bitmap_transform_out_of_range);
+#endif
 #if defined(HAVE_FT_GET_VAR_BLEND_COORDINATES) && !defined(HB_NO_VAR)
   hb_test_add (test_ft_variations_out_of_range);
 #endif
