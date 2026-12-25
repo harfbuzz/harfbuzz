@@ -136,9 +136,9 @@ struct hb_number_parser_t
       e += 308;
     }
     if (e > 0)
-      v *= hb_pow10 ((unsigned) (e > 308 ? 308 : e));
+      v *= hb_pow10 ((unsigned) e);
     else if (e < 0)
-      v /= hb_pow10 ((unsigned) (-e > 308 ? 308 : -e));
+      v /= hb_pow10 ((unsigned) -e);
     return v;
   }
 
