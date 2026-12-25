@@ -1905,6 +1905,33 @@ test_parse_double (void)
     hb_always_assert (pv == strtod (str, nullptr));
     hb_always_assert (pp == end);
   }
+  /* Long mantissas and exponents that cancel or reinforce each other. */
+  {
+    auto check = [] (const char *prefix, int zeros, const char *suffix)
+    {
+      char str[512];
+      int len = snprintf (str, sizeof (str), "%s%0*d%s", prefix, zeros, 0, suffix);
+      hb_always_assert (len > 0 && (unsigned) len < sizeof (str));
+      const char *pp = str;
+      double pv;
+      hb_always_assert (hb_parse_double (&pp, str + len, &pv));
+      hb_always_assert (pp == str + len);
+      double expected = strtod (str, nullptr);
+      if (expected == 0 || std::isinf (expected))
+	hb_always_assert (pv == expected);
+      else
+	hb_always_assert (almost_equal (expected, pv));
+    };
+
+    check ("1", 400, "e-400");
+    check ("0.", 350, "1e351");
+    /* Leave room for all the significant digits after the zeros. */
+    check ("0.", 350, "123456789e351");
+    check ("0.", 289, "10000000000000000000e290");
+    /* The adjustment would take the exponent outside int64_t. */
+    check ("1", 320, "e9223372036854775799");
+    check ("0.", 320, "1e-9223372036854775799");
+  }
   /* Zero mantissa, exponent in (308, MAX_EXP]: _pow10 returns HUGE_VAL
    * but exp_overflow doesn't fire, so 0 * inf must short-circuit to 0
    * rather than producing nan. */
