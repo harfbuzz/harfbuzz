@@ -162,7 +162,7 @@ _hb_subset_table (hb_subset_plan_t *plan, hb_vector_t<char> &buf)
   {
     hb_subset_context_t c (blob, plan, &serializer, tag);
     /* Keep table-specific state alive across serialization retries. */
-    needed = _hb_subset_table_try (table, &buf, &c, State ()...);
+    needed = _hb_subset_table_start (table, &buf, &c, hb_prioritize);
   }
 
   if (serializer.in_error () && !serializer.only_offset_overflow ())
