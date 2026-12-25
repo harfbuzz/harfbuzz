@@ -4,10 +4,10 @@ edition = "2021"
 rust-version = "1.87.0"
 
 [dependencies]
-harfrust = { version = "0.16.1", optional = true }
+harfrust = { version = "0.16.2", optional = true }
 # harfrust = { git = "https://github.com/harfbuzz/harfrust", optional = true }
-read-fonts = { version = "0.46.*", optional = true }
-skrifa = { version = "0.49.*", optional = true, default-features = false, features = ["std"] }
+read-fonts = { version = "0.47.*", optional = true }
+skrifa = { version = "0.50.*", optional = true, default-features = false, features = ["std"] }
 smallvec = { version = "1.*", optional = true }
 
 [lib]
