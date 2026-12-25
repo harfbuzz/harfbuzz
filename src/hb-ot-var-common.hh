@@ -433,6 +433,11 @@ struct tuple_delta_t
 
     rebase_tent_result_t &solutions = scratch.first;
     rebase_tent (*tent, axis_limit, axis_triple_distances, solutions, scratch.second);
+    if (unlikely (solutions.in_error () || scratch.second.in_error ()))
+    {
+      out.ensure_error ();
+      return;
+    }
     for (unsigned i = 0; i < solutions.length; i++)
     {
       auto &t = solutions.arrayZ[i];
