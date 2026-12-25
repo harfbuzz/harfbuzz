@@ -132,7 +132,19 @@ _hb_subset_repack (hb_tag_t tag, const hb_serialize_context_t& c)
   return result;
 }
 
-template<typename TableType, typename... State>
+template<typename TableType, typename State = typename TableType::subset_state_t>
+static bool
+_hb_subset_table_start (const TableType *table, hb_vector_t<char>* buf,
+			hb_subset_context_t* c, hb_priority<1>)
+{ return _hb_subset_table_try (table, buf, c, State ()); }
+
+template<typename TableType>
+static bool
+_hb_subset_table_start (const TableType *table, hb_vector_t<char>* buf,
+			hb_subset_context_t* c, hb_priority<0>)
+{ return _hb_subset_table_try (table, buf, c); }
+
+template<typename TableType>
 static bool
 _hb_subset_table (hb_subset_plan_t *plan, hb_vector_t<char> &buf)
 {
