@@ -41,7 +41,7 @@ struct hb_ot_language_map_t
   { return key < code ? -1 : key > code ? +1 : 0; }
 
   uint16_t	code;
-  char		lang[6];
+  char		lang[8];
 };
 
 static const hb_ot_language_map_t
@@ -50,249 +50,249 @@ _hb_ms_language_map[] =
   {0x0001,	"ar"},	/* ??? */
   {0x0004,	"zh"},	/* ??? */
   {0x0009,	"en"},	/* ??? */
-  {0x0401,	"ar"},	/* Arabic (Saudi Arabia) */
-  {0x0402,	"bg"},	/* Bulgarian (Bulgaria) */
-  {0x0403,	"ca"},	/* Catalan (Catalan) */
+  {0x0401,	"ar-sa"},	/* Arabic (Saudi Arabia) */
+  {0x0402,	"bg-bg"},	/* Bulgarian (Bulgaria) */
+  {0x0403,	"ca-es"},	/* Catalan (Catalan) */
   {0x0404,	"zh-tw"},	/* Chinese (Taiwan) */
-  {0x0405,	"cs"},	/* Czech (Czech Republic) */
-  {0x0406,	"da"},	/* Danish (Denmark) */
-  {0x0407,	"de"},	/* German (Germany) */
-  {0x0408,	"el"},	/* Greek (Greece) */
-  {0x0409,	"en"},	/* English (United States) */
-  {0x040A,	"es"},	/* Spanish (Traditional Sort) (Spain) */
-  {0x040B,	"fi"},	/* Finnish (Finland) */
-  {0x040C,	"fr"},	/* French (France) */
-  {0x040D,	"he"},	/* Hebrew (Israel) */
-  {0x040E,	"hu"},	/* Hungarian (Hungary) */
-  {0x040F,	"is"},	/* Icelandic (Iceland) */
-  {0x0410,	"it"},	/* Italian (Italy) */
-  {0x0411,	"ja"},	/* Japanese (Japan) */
-  {0x0412,	"ko"},	/* Korean (Korea) */
-  {0x0413,	"nl"},	/* Dutch (Netherlands) */
+  {0x0405,	"cs-cz"},	/* Czech (Czech Republic) */
+  {0x0406,	"da-dk"},	/* Danish (Denmark) */
+  {0x0407,	"de-de"},	/* German (Germany) */
+  {0x0408,	"el-gr"},	/* Greek (Greece) */
+  {0x0409,	"en-us"},	/* English (United States) */
+  {0x040A,	"es-es"},	/* Spanish (Traditional Sort) (Spain) */
+  {0x040B,	"fi-fi"},	/* Finnish (Finland) */
+  {0x040C,	"fr-fr"},	/* French (France) */
+  {0x040D,	"he-il"},	/* Hebrew (Israel) */
+  {0x040E,	"hu-hu"},	/* Hungarian (Hungary) */
+  {0x040F,	"is-is"},	/* Icelandic (Iceland) */
+  {0x0410,	"it-it"},	/* Italian (Italy) */
+  {0x0411,	"ja-jp"},	/* Japanese (Japan) */
+  {0x0412,	"ko-kr"},	/* Korean (Korea) */
+  {0x0413,	"nl-nl"},	/* Dutch (Netherlands) */
   {0x0414,	"no"},	/* Norwegian (Bokmal) (Norway) */
-  {0x0415,	"pl"},	/* Polish (Poland) */
-  {0x0416,	"pt"},	/* Portuguese (Brazil) */
-  {0x0417,	"rm"},	/* Romansh (Switzerland) */
-  {0x0418,	"ro"},	/* Romanian (Romania) */
-  {0x0419,	"ru"},	/* Russian (Russia) */
-  {0x041A,	"hr"},	/* Croatian (Croatia) */
-  {0x041B,	"sk"},	/* Slovak (Slovakia) */
-  {0x041C,	"sq"},	/* Albanian (Albania) */
-  {0x041D,	"sv"},	/* Swedish (Sweden) */
-  {0x041E,	"th"},	/* Thai (Thailand) */
-  {0x041F,	"tr"},	/* Turkish (Turkey) */
-  {0x0420,	"ur"},	/* Urdu (Islamic Republic of Pakistan) */
-  {0x0421,	"id"},	/* Indonesian (Indonesia) */
-  {0x0422,	"uk"},	/* Ukrainian (Ukraine) */
-  {0x0423,	"be"},	/* Belarusian (Belarus) */
-  {0x0424,	"sl"},	/* Slovenian (Slovenia) */
-  {0x0425,	"et"},	/* Estonian (Estonia) */
-  {0x0426,	"lv"},	/* Latvian (Latvia) */
-  {0x0427,	"lt"},	/* Lithuanian (Lithuania) */
-  {0x0428,	"tg"},	/* Tajik (Cyrillic) (Tajikistan) */
-  {0x0429,	"fa"},	/* Persian (Iran) */
-  {0x042A,	"vi"},	/* Vietnamese (Vietnam) */
-  {0x042B,	"hy"},	/* Armenian (Armenia) */
-  {0x042C,	"az"},	/* Azeri (Latin) (Azerbaijan) */
-  {0x042D,	"eu"},	/* Basque (Basque) */
-  {0x042E,	"hsb"},	/* Upper Sorbian (Germany) */
-  {0x042F,	"mk"},	/* Macedonian (FYROM) (Former Yugoslav Republic of Macedonia) */
-  {0x0430,	"st"},	/* ??? */
-  {0x0431,	"ts"},	/* ??? */
-  {0x0432,	"tn"},	/* Setswana (South Africa) */
+  {0x0415,	"pl-pl"},	/* Polish (Poland) */
+  {0x0416,	"pt-br"},	/* Portuguese (Brazil) */
+  {0x0417,	"rm-ch"},	/* Romansh (Switzerland) */
+  {0x0418,	"ro-ro"},	/* Romanian (Romania) */
+  {0x0419,	"ru-ru"},	/* Russian (Russia) */
+  {0x041A,	"hr-hr"},	/* Croatian (Croatia) */
+  {0x041B,	"sk-sk"},	/* Slovak (Slovakia) */
+  {0x041C,	"sq-al"},	/* Albanian (Albania) */
+  {0x041D,	"sv-se"},	/* Swedish (Sweden) */
+  {0x041E,	"th-th"},	/* Thai (Thailand) */
+  {0x041F,	"tr-tr"},	/* Turkish (Turkey) */
+  {0x0420,	"ur-pk"},	/* Urdu (Islamic Republic of Pakistan) */
+  {0x0421,	"id-id"},	/* Indonesian (Indonesia) */
+  {0x0422,	"uk-ua"},	/* Ukrainian (Ukraine) */
+  {0x0423,	"be-by"},	/* Belarusian (Belarus) */
+  {0x0424,	"sl-si"},	/* Slovenian (Slovenia) */
+  {0x0425,	"et-ee"},	/* Estonian (Estonia) */
+  {0x0426,	"lv-lv"},	/* Latvian (Latvia) */
+  {0x0427,	"lt-lt"},	/* Lithuanian (Lithuania) */
+  {0x0428,	"tg-tj"},	/* Tajik (Cyrillic) (Tajikistan) */
+  {0x0429,	"fa-ir"},	/* Persian (Iran) */
+  {0x042A,	"vi-vn"},	/* Vietnamese (Vietnam) */
+  {0x042B,	"hy-am"},	/* Armenian (Armenia) */
+  {0x042C,	"az-az"},	/* Azeri (Latin) (Azerbaijan) */
+  {0x042D,	"eu-es"},	/* Basque (Basque) */
+  {0x042E,	"hsb-de"},	/* Upper Sorbian (Germany) */
+  {0x042F,	"mk-mk"},	/* Macedonian (FYROM) (Former Yugoslav Republic of Macedonia) */
+  {0x0430,	"st-za"},	/* ??? */
+  {0x0431,	"ts-za"},	/* ??? */
+  {0x0432,	"tn-za"},	/* Setswana (South Africa) */
   {0x0433,	"ven"},	/* ??? */
-  {0x0434,	"xh"},	/* isiXhosa (South Africa) */
-  {0x0435,	"zu"},	/* isiZulu (South Africa) */
-  {0x0436,	"af"},	/* Afrikaans (South Africa) */
-  {0x0437,	"ka"},	/* Georgian (Georgia) */
-  {0x0438,	"fo"},	/* Faroese (Faroe Islands) */
-  {0x0439,	"hi"},	/* Hindi (India) */
-  {0x043A,	"mt"},	/* Maltese (Malta) */
-  {0x043B,	"se"},	/* Sami (Northern) (Norway) */
+  {0x0434,	"xh-za"},	/* isiXhosa (South Africa) */
+  {0x0435,	"zu-za"},	/* isiZulu (South Africa) */
+  {0x0436,	"af-za"},	/* Afrikaans (South Africa) */
+  {0x0437,	"ka-ge"},	/* Georgian (Georgia) */
+  {0x0438,	"fo-fo"},	/* Faroese (Faroe Islands) */
+  {0x0439,	"hi-in"},	/* Hindi (India) */
+  {0x043A,	"mt-mt"},	/* Maltese (Malta) */
+  {0x043B,	"se-no"},	/* Sami (Northern) (Norway) */
   {0x043C,	"ga"},	/* ??? */
   {0x043D,	"yi"},	/* ??? */
-  {0x043E,	"ms"},	/* Malay (Malaysia) */
-  {0x043F,	"kk"},	/* Kazakh (Kazakhstan) */
-  {0x0440,	"ky"},	/* Kyrgyz (Kyrgyzstan) */
-  {0x0441,	"sw"},	/* Kiswahili (Kenya) */
-  {0x0442,	"tk"},	/* Turkmen (Turkmenistan) */
-  {0x0443,	"uz"},	/* Uzbek (Latin) (Uzbekistan) */
-  {0x0444,	"tt"},	/* Tatar (Russia) */
-  {0x0445,	"bn"},	/* Bengali (India) */
-  {0x0446,	"pa"},	/* Punjabi (India) */
-  {0x0447,	"gu"},	/* Gujarati (India) */
-  {0x0448,	"or"},	/* Odia (formerly Oriya) (India) */
-  {0x0449,	"ta"},	/* Tamil (India) */
-  {0x044A,	"te"},	/* Telugu (India) */
-  {0x044B,	"kn"},	/* Kannada (India) */
-  {0x044C,	"ml"},	/* Malayalam (India) */
-  {0x044D,	"as"},	/* Assamese (India) */
-  {0x044E,	"mr"},	/* Marathi (India) */
-  {0x044F,	"sa"},	/* Sanskrit (India) */
-  {0x0450,	"mn"},	/* Mongolian (Cyrillic) (Mongolia) */
-  {0x0451,	"bo"},	/* Tibetan (PRC) */
-  {0x0452,	"cy"},	/* Welsh (United Kingdom) */
-  {0x0453,	"km"},	/* Khmer (Cambodia) */
-  {0x0454,	"lo"},	/* Lao (Lao P.D.R.) */
-  {0x0455,	"my"},	/* ??? */
-  {0x0456,	"gl"},	/* Galician (Galician) */
-  {0x0457,	"kok"},	/* Konkani (India) */
+  {0x043E,	"ms-my"},	/* Malay (Malaysia) */
+  {0x043F,	"kk-kz"},	/* Kazakh (Kazakhstan) */
+  {0x0440,	"ky-kg"},	/* Kyrgyz (Kyrgyzstan) */
+  {0x0441,	"sw-ke"},	/* Kiswahili (Kenya) */
+  {0x0442,	"tk-tm"},	/* Turkmen (Turkmenistan) */
+  {0x0443,	"uz-uz"},	/* Uzbek (Latin) (Uzbekistan) */
+  {0x0444,	"tt-ru"},	/* Tatar (Russia) */
+  {0x0445,	"bn-in"},	/* Bengali (India) */
+  {0x0446,	"pa-in"},	/* Punjabi (India) */
+  {0x0447,	"gu-in"},	/* Gujarati (India) */
+  {0x0448,	"or-in"},	/* Odia (formerly Oriya) (India) */
+  {0x0449,	"ta-in"},	/* Tamil (India) */
+  {0x044A,	"te-in"},	/* Telugu (India) */
+  {0x044B,	"kn-in"},	/* Kannada (India) */
+  {0x044C,	"ml-in"},	/* Malayalam (India) */
+  {0x044D,	"as-in"},	/* Assamese (India) */
+  {0x044E,	"mr-in"},	/* Marathi (India) */
+  {0x044F,	"sa-in"},	/* Sanskrit (India) */
+  {0x0450,	"mn-mn"},	/* Mongolian (Cyrillic) (Mongolia) */
+  {0x0451,	"bo-cn"},	/* Tibetan (PRC) */
+  {0x0452,	"cy-gb"},	/* Welsh (United Kingdom) */
+  {0x0453,	"km-kh"},	/* Khmer (Cambodia) */
+  {0x0454,	"lo-la"},	/* Lao (Lao P.D.R.) */
+  {0x0455,	"my-mm"},	/* ??? */
+  {0x0456,	"gl-es"},	/* Galician (Galician) */
+  {0x0457,	"kok-in"},	/* Konkani (India) */
   {0x0458,	"mni"},	/* ??? */
   {0x0459,	"sd"},	/* ??? */
-  {0x045A,	"syr"},	/* Syriac (Syria) */
-  {0x045B,	"si"},	/* Sinhala (Sri Lanka) */
-  {0x045C,	"chr"},	/* ??? */
-  {0x045D,	"iu"},	/* Inuktitut (Canada) */
-  {0x045E,	"am"},	/* Amharic (Ethiopia) */
+  {0x045A,	"syr-sy"},	/* Syriac (Syria) */
+  {0x045B,	"si-lk"},	/* Sinhala (Sri Lanka) */
+  {0x045C,	"chr-us"},	/* ??? */
+  {0x045D,	"iu-ca"},	/* Inuktitut (Canada) */
+  {0x045E,	"am-et"},	/* Amharic (Ethiopia) */
   {0x0460,	"ks"},	/* ??? */
-  {0x0461,	"ne"},	/* Nepali (Nepal) */
-  {0x0462,	"fy"},	/* Frisian (Netherlands) */
-  {0x0463,	"ps"},	/* Pashto (Afghanistan) */
+  {0x0461,	"ne-np"},	/* Nepali (Nepal) */
+  {0x0462,	"fy-nl"},	/* Frisian (Netherlands) */
+  {0x0463,	"ps-af"},	/* Pashto (Afghanistan) */
   {0x0464,	"phi"},	/* Filipino (Philippines) */
   {0x0465,	"div"},	/* Divehi (Maldives) */
-  {0x0468,	"ha"},	/* Hausa (Latin) (Nigeria) */
-  {0x046A,	"yo"},	/* Yoruba (Nigeria) */
-  {0x046B,	"quz"},	/* Quechua (Bolivia) */
-  {0x046C,	"nso"},	/* Sesotho sa Leboa (South Africa) */
-  {0x046D,	"ba"},	/* Bashkir (Russia) */
-  {0x046E,	"lb"},	/* Luxembourgish (Luxembourg) */
-  {0x046F,	"kl"},	/* Greenlandic (Greenland) */
+  {0x0468,	"ha-ng"},	/* Hausa (Latin) (Nigeria) */
+  {0x046A,	"yo-ng"},	/* Yoruba (Nigeria) */
+  {0x046B,	"quz-bo"},	/* Quechua (Bolivia) */
+  {0x046C,	"nso-za"},	/* Sesotho sa Leboa (South Africa) */
+  {0x046D,	"ba-ru"},	/* Bashkir (Russia) */
+  {0x046E,	"lb-lu"},	/* Luxembourgish (Luxembourg) */
+  {0x046F,	"kl-gl"},	/* Greenlandic (Greenland) */
   {0x0470,	"ibo"},	/* Igbo (Nigeria) */
   {0x0471,	"kau"},	/* ??? */
-  {0x0472,	"om"},	/* ??? */
-  {0x0473,	"ti"},	/* ??? */
-  {0x0474,	"gn"},	/* ??? */
-  {0x0475,	"haw"},	/* ??? */
-  {0x0476,	"la"},	/* ??? */
-  {0x0477,	"so"},	/* ??? */
-  {0x0478,	"ii"},	/* Yi (PRC) */
+  {0x0472,	"om-et"},	/* ??? */
+  {0x0473,	"ti-et"},	/* ??? */
+  {0x0474,	"gn-py"},	/* ??? */
+  {0x0475,	"haw-us"},	/* ??? */
+  {0x0476,	"la-va"},	/* ??? */
+  {0x0477,	"so-so"},	/* ??? */
+  {0x0478,	"ii-cn"},	/* Yi (PRC) */
   {0x0479,	"pap"},	/* ??? */
-  {0x047A,	"arn"},	/* Mapudungun (Chile) */
-  {0x047C,	"moh"},	/* Mohawk (Mohawk) */
-  {0x047E,	"br"},	/* Breton (France) */
-  {0x0480,	"ug"},	/* Uighur (PRC) */
-  {0x0481,	"mi"},	/* Maori (New Zealand) */
-  {0x0482,	"oc"},	/* Occitan (France) */
-  {0x0483,	"co"},	/* Corsican (France) */
-  {0x0484,	"gsw"},	/* Alsatian (France) */
-  {0x0485,	"sah"},	/* Yakut (Russia) */
+  {0x047A,	"arn-cl"},	/* Mapudungun (Chile) */
+  {0x047C,	"moh-ca"},	/* Mohawk (Mohawk) */
+  {0x047E,	"br-fr"},	/* Breton (France) */
+  {0x0480,	"ug-cn"},	/* Uighur (PRC) */
+  {0x0481,	"mi-nz"},	/* Maori (New Zealand) */
+  {0x0482,	"oc-fr"},	/* Occitan (France) */
+  {0x0483,	"co-fr"},	/* Corsican (France) */
+  {0x0484,	"gsw-fr"},	/* Alsatian (France) */
+  {0x0485,	"sah-ru"},	/* Yakut (Russia) */
   {0x0486,	"qut"},	/* K'iche (Guatemala) */
-  {0x0487,	"rw"},	/* Kinyarwanda (Rwanda) */
-  {0x0488,	"wo"},	/* Wolof (Senegal) */
+  {0x0487,	"rw-rw"},	/* Kinyarwanda (Rwanda) */
+  {0x0488,	"wo-sn"},	/* Wolof (Senegal) */
   {0x048C,	"fa"},	/* Dari (Afghanistan) */
-  {0x0801,	"ar"},	/* Arabic (Iraq) */
+  {0x0801,	"ar-iq"},	/* Arabic (Iraq) */
   {0x0804,	"zh-cn"},	/* Chinese (People’s Republic of China) */
-  {0x0807,	"de"},	/* German (Switzerland) */
-  {0x0809,	"en"},	/* English (United Kingdom) */
-  {0x080A,	"es"},	/* Spanish (Mexico) */
-  {0x080C,	"fr"},	/* French (Belgium) */
-  {0x0810,	"it"},	/* Italian (Switzerland) */
+  {0x0807,	"de-ch"},	/* German (Switzerland) */
+  {0x0809,	"en-gb"},	/* English (United Kingdom) */
+  {0x080A,	"es-mx"},	/* Spanish (Mexico) */
+  {0x080C,	"fr-be"},	/* French (Belgium) */
+  {0x0810,	"it-ch"},	/* Italian (Switzerland) */
   {0x0812,	"ko"},	/* ??? */
-  {0x0813,	"nl"},	/* Dutch (Belgium) */
-  {0x0814,	"nn"},	/* Norwegian (Nynorsk) (Norway) */
-  {0x0816,	"pt"},	/* Portuguese (Portugal) */
+  {0x0813,	"nl-be"},	/* Dutch (Belgium) */
+  {0x0814,	"nn-no"},	/* Norwegian (Nynorsk) (Norway) */
+  {0x0816,	"pt-pt"},	/* Portuguese (Portugal) */
   {0x0818,	"mo"},	/* ??? */
-  {0x0819,	"ru"},	/* ??? */
-  {0x081A,	"sr"},	/* Serbian (Latin) (Serbia) */
-  {0x081D,	"sv"},	/* Sweden (Finland) */
-  {0x0820,	"ur"},	/* ??? */
+  {0x0819,	"ru-md"},	/* ??? */
+  {0x081A,	"sr-cs"},	/* Serbian (Latin) (Serbia) */
+  {0x081D,	"sv-fi"},	/* Sweden (Finland) */
+  {0x0820,	"ur-in"},	/* ??? */
   {0x0827,	"lt"},	/* ??? */
   {0x082C,	"az"},	/* Azeri (Cyrillic) (Azerbaijan) */
-  {0x082E,	"dsb"},	/* Lower Sorbian (Germany) */
+  {0x082E,	"dsb-de"},	/* Lower Sorbian (Germany) */
 //{0x083B,	""},	/* Sami (Northern) (Sweden) */
   {0x083C,	"gd"},	/* Irish (Ireland) */
-  {0x083E,	"ms"},	/* Malay (Brunei Darussalam) */
+  {0x083E,	"ms-bn"},	/* Malay (Brunei Darussalam) */
   {0x0843,	"uz"},	/* Uzbek (Cyrillic) (Uzbekistan) */
-  {0x0845,	"bn"},	/* Bengali (Bangladesh) */
+  {0x0845,	"bn-bd"},	/* Bengali (Bangladesh) */
   {0x0846,	"ar"},	/* ??? */
   {0x0850,	"mn"},	/* Mongolian (Traditional) (People’s Republic of China) */
   {0x0851,	"dz"},	/* ??? */
-  {0x085D,	"iu"},	/* Inuktitut (Latin) (Canada) */
-  {0x085F,	"tzm"},	/* Tamazight (Latin) (Algeria) */
-  {0x0861,	"ne"},	/* ??? */
+  {0x085D,	"iu-ca"},	/* Inuktitut (Latin) (Canada) */
+  {0x085F,	"tzm-dz"},	/* Tamazight (Latin) (Algeria) */
+  {0x0861,	"ne-in"},	/* ??? */
 //{0x086B,	""},	/* Quechua (Ecuador) */
-  {0x0873,	"ti"},	/* ??? */
-  {0x0C01,	"ar"},	/* Arabic (Egypt) */
+  {0x0873,	"ti-er"},	/* ??? */
+  {0x0C01,	"ar-eg"},	/* Arabic (Egypt) */
   {0x0C04,	"zh-hk"},	/* Chinese (Hong Kong S.A.R.) */
-  {0x0C07,	"de"},	/* German (Austria) */
-  {0x0C09,	"en"},	/* English (Australia) */
-  {0x0C0A,	"es"},	/* Spanish (Modern Sort) (Spain) */
-  {0x0C0C,	"fr"},	/* French (Canada) */
-  {0x0C1A,	"sr"},	/* Serbian (Cyrillic) (Serbia) */
-  {0x0C3B,	"se"},	/* Sami (Northern) (Finland) */
+  {0x0C07,	"de-at"},	/* German (Austria) */
+  {0x0C09,	"en-au"},	/* English (Australia) */
+  {0x0C0A,	"es-es"},	/* Spanish (Modern Sort) (Spain) */
+  {0x0C0C,	"fr-ca"},	/* French (Canada) */
+  {0x0C1A,	"sr-cs"},	/* Serbian (Cyrillic) (Serbia) */
+  {0x0C3B,	"se-fi"},	/* Sami (Northern) (Finland) */
 //{0x0C6B,	""},	/* Quechua (Peru) */
-  {0x1001,	"ar"},	/* Arabic (Libya) */
+  {0x1001,	"ar-ly"},	/* Arabic (Libya) */
   {0x1004,	"zh-sg"},	/* Chinese (Singapore) */
-  {0x1007,	"de"},	/* German (Luxembourg) */
-  {0x1009,	"en"},	/* English (Canada) */
-  {0x100A,	"es"},	/* Spanish (Guatemala) */
-  {0x100C,	"fr"},	/* French (Switzerland) */
-  {0x101A,	"hr"},	/* Croatian (Latin) (Bosnia and Herzegovina) */
-  {0x103B,	"smj"},	/* Sami (Lule) (Norway) */
-  {0x1401,	"ar"},	/* Arabic (Algeria) */
+  {0x1007,	"de-lu"},	/* German (Luxembourg) */
+  {0x1009,	"en-ca"},	/* English (Canada) */
+  {0x100A,	"es-gt"},	/* Spanish (Guatemala) */
+  {0x100C,	"fr-ch"},	/* French (Switzerland) */
+  {0x101A,	"hr-ba"},	/* Croatian (Latin) (Bosnia and Herzegovina) */
+  {0x103B,	"smj-no"},	/* Sami (Lule) (Norway) */
+  {0x1401,	"ar-dz"},	/* Arabic (Algeria) */
 //{0x1404,	""},	/* Chinese (Macao S.A.R.) */
-  {0x1407,	"de"},	/* German (Liechtenstein) */
-  {0x1409,	"en"},	/* English (New Zealand) */
-  {0x140A,	"es"},	/* Spanish (Costa Rica) */
-  {0x140C,	"fr"},	/* French (Luxembourg) */
-  {0x141A,	"bs"},	/* Bosnian (Latin) (Bosnia and Herzegovina) */
+  {0x1407,	"de-li"},	/* German (Liechtenstein) */
+  {0x1409,	"en-nz"},	/* English (New Zealand) */
+  {0x140A,	"es-cr"},	/* Spanish (Costa Rica) */
+  {0x140C,	"fr-lu"},	/* French (Luxembourg) */
+  {0x141A,	"bs-ba"},	/* Bosnian (Latin) (Bosnia and Herzegovina) */
 //{0x143B,	""},	/* Sami (Lule) (Sweden) */
-  {0x1801,	"ar"},	/* Arabic (Morocco) */
-  {0x1809,	"en"},	/* English (Ireland) */
-  {0x180A,	"es"},	/* Spanish (Panama) */
-  {0x180C,	"fr"},	/* French (Principality of Monaco) */
+  {0x1801,	"ar-ma"},	/* Arabic (Morocco) */
+  {0x1809,	"en-ie"},	/* English (Ireland) */
+  {0x180A,	"es-pa"},	/* Spanish (Panama) */
+  {0x180C,	"fr-mc"},	/* French (Principality of Monaco) */
 //{0x181A,	""},	/* Serbian (Latin) (Bosnia and Herzegovina) */
-  {0x183B,	"sma"},	/* Sami (Southern) (Norway) */
-  {0x1C01,	"ar"},	/* Arabic (Tunisia) */
-  {0x1C09,	"en"},	/* English (South Africa) */
-  {0x1C0A,	"es"},	/* Spanish (Dominican Republic) */
+  {0x183B,	"sma-no"},	/* Sami (Southern) (Norway) */
+  {0x1C01,	"ar-tn"},	/* Arabic (Tunisia) */
+  {0x1C09,	"en-za"},	/* English (South Africa) */
+  {0x1C0A,	"es-do"},	/* Spanish (Dominican Republic) */
   {0x1C0C,	"fr"},	/* ??? */
 //{0x1C1A,	""},	/* Serbian (Cyrillic) (Bosnia and Herzegovina) */
 //{0x1C3B,	""},	/* Sami (Southern) (Sweden) */
-  {0x2001,	"ar"},	/* Arabic (Oman) */
-  {0x2009,	"en"},	/* English (Jamaica) */
-  {0x200A,	"es"},	/* Spanish (Venezuela) */
-  {0x200C,	"fr"},	/* ??? */
-  {0x201A,	"bs"},	/* Bosnian (Cyrillic) (Bosnia and Herzegovina) */
-  {0x203B,	"sms"},	/* Sami (Skolt) (Finland) */
-  {0x2401,	"ar"},	/* Arabic (Yemen) */
+  {0x2001,	"ar-om"},	/* Arabic (Oman) */
+  {0x2009,	"en-jm"},	/* English (Jamaica) */
+  {0x200A,	"es-ve"},	/* Spanish (Venezuela) */
+  {0x200C,	"fr-re"},	/* ??? */
+  {0x201A,	"bs-ba"},	/* Bosnian (Cyrillic) (Bosnia and Herzegovina) */
+  {0x203B,	"sms-fi"},	/* Sami (Skolt) (Finland) */
+  {0x2401,	"ar-ye"},	/* Arabic (Yemen) */
   {0x2409,	"en"},	/* English (Caribbean) */
-  {0x240A,	"es"},	/* Spanish (Colombia) */
-  {0x240C,	"fr"},	/* ??? */
-  {0x243B,	"smn"},	/* Sami (Inari) (Finland) */
-  {0x2801,	"ar"},	/* Arabic (Syria) */
-  {0x2809,	"en"},	/* English (Belize) */
-  {0x280A,	"es"},	/* Spanish (Peru) */
-  {0x280C,	"fr"},	/* ??? */
-  {0x2C01,	"ar"},	/* Arabic (Jordan) */
-  {0x2C09,	"en"},	/* English (Trinidad and Tobago) */
-  {0x2C0A,	"es"},	/* Spanish (Argentina) */
-  {0x2C0C,	"fr"},	/* ??? */
-  {0x3001,	"ar"},	/* Arabic (Lebanon) */
-  {0x3009,	"en"},	/* English (Zimbabwe) */
-  {0x300A,	"es"},	/* Spanish (Ecuador) */
-  {0x300C,	"fr"},	/* ??? */
-  {0x3401,	"ar"},	/* Arabic (Kuwait) */
-  {0x3409,	"en"},	/* English (Republic of the Philippines) */
-  {0x340A,	"es"},	/* Spanish (Chile) */
-  {0x340C,	"fr"},	/* ??? */
-  {0x3801,	"ar"},	/* Arabic (U.A.E.) */
-  {0x380A,	"es"},	/* Spanish (Uruguay) */
-  {0x380C,	"fr"},	/* ??? */
-  {0x3C01,	"ar"},	/* Arabic (Bahrain) */
-  {0x3C09,	"en"},	/* ??? */
-  {0x3C0A,	"es"},	/* Spanish (Paraguay) */
-  {0x3C0C,	"fr"},	/* ??? */
-  {0x4001,	"ar"},	/* Arabic (Qatar) */
-  {0x4009,	"en"},	/* English (India) */
-  {0x400A,	"es"},	/* Spanish (Bolivia) */
-  {0x4409,	"en"},	/* English (Malaysia) */
-  {0x440A,	"es"},	/* Spanish (El Salvador) */
-  {0x4809,	"en"},	/* English (Singapore) */
-  {0x480A,	"es"},	/* Spanish (Honduras) */
-  {0x4C0A,	"es"},	/* Spanish (Nicaragua) */
-  {0x500A,	"es"},	/* Spanish (Puerto Rico) */
-  {0x540A,	"es"},	/* Spanish (United States) */
+  {0x240A,	"es-co"},	/* Spanish (Colombia) */
+  {0x240C,	"fr-cd"},	/* ??? */
+  {0x243B,	"smn-fi"},	/* Sami (Inari) (Finland) */
+  {0x2801,	"ar-sy"},	/* Arabic (Syria) */
+  {0x2809,	"en-bz"},	/* English (Belize) */
+  {0x280A,	"es-pe"},	/* Spanish (Peru) */
+  {0x280C,	"fr-sn"},	/* ??? */
+  {0x2C01,	"ar-jo"},	/* Arabic (Jordan) */
+  {0x2C09,	"en-tt"},	/* English (Trinidad and Tobago) */
+  {0x2C0A,	"es-ar"},	/* Spanish (Argentina) */
+  {0x2C0C,	"fr-cm"},	/* ??? */
+  {0x3001,	"ar-lb"},	/* Arabic (Lebanon) */
+  {0x3009,	"en-zw"},	/* English (Zimbabwe) */
+  {0x300A,	"es-ec"},	/* Spanish (Ecuador) */
+  {0x300C,	"fr-ci"},	/* ??? */
+  {0x3401,	"ar-kw"},	/* Arabic (Kuwait) */
+  {0x3409,	"en-ph"},	/* English (Republic of the Philippines) */
+  {0x340A,	"es-cl"},	/* Spanish (Chile) */
+  {0x340C,	"fr-ml"},	/* ??? */
+  {0x3801,	"ar-ae"},	/* Arabic (U.A.E.) */
+  {0x380A,	"es-uy"},	/* Spanish (Uruguay) */
+  {0x380C,	"fr-ma"},	/* ??? */
+  {0x3C01,	"ar-bh"},	/* Arabic (Bahrain) */
+  {0x3C09,	"en-hk"},	/* ??? */
+  {0x3C0A,	"es-py"},	/* Spanish (Paraguay) */
+  {0x3C0C,	"fr-ht"},	/* ??? */
+  {0x4001,	"ar-qa"},	/* Arabic (Qatar) */
+  {0x4009,	"en-in"},	/* English (India) */
+  {0x400A,	"es-bo"},	/* Spanish (Bolivia) */
+  {0x4409,	"en-my"},	/* English (Malaysia) */
+  {0x440A,	"es-sv"},	/* Spanish (El Salvador) */
+  {0x4809,	"en-sg"},	/* English (Singapore) */
+  {0x480A,	"es-hn"},	/* Spanish (Honduras) */
+  {0x4C0A,	"es-ni"},	/* Spanish (Nicaragua) */
+  {0x500A,	"es-pr"},	/* Spanish (Puerto Rico) */
+  {0x540A,	"es-us"},	/* Spanish (United States) */
   {0xE40A,	"es"},	/* ??? */
   {0xE40C,	"fr"},	/* ??? */
 };
