@@ -162,6 +162,16 @@ test_ot_name_mac_roman (void)
 }
 
 static void
+check_family_name (hb_face_t *f, const char *language, const char *expected)
+{
+  char text[8];
+  unsigned int text_size = sizeof (text);
+  hb_language_t lang = language ? hb_language_from_string (language, -1) : HB_LANGUAGE_INVALID;
+  hb_ot_name_get_utf8 (f, HB_OT_NAME_ID_FONT_FAMILY, lang, &text_size, text);
+  g_assert_cmpstr (text, ==, expected);
+}
+
+static void
 test_ot_name_regions (void)
 {
   /* A family name in Mac English, Windows US English and Windows UK
@@ -181,29 +191,43 @@ test_ot_name_regions (void)
   g_assert_cmpstr (hb_language_to_string (entries[1].language), ==, "en-gb");
   g_assert_cmpstr (hb_language_to_string (entries[2].language), ==, "en-us");
 
-  static const struct { const char *language; const char *name; } tests[] =
-  {
-    {NULL, "US"},	/* Defaults to "en", which takes the best-encoded,
-			 * first-in-the-font English: US. */
-    {"en", "US"},
-    {"en-US", "US"},
-    {"en-GB", "UK"},
-    {"en-CA", "US"},	/* Falls back to "en". */
-    {"fr", ""},
-  };
-  for (unsigned i = 0; i < G_N_ELEMENTS (tests); i++)
-  {
-    char text[8];
-    unsigned int text_size = sizeof (text);
-    hb_language_t language = tests[i].language ?
-			     hb_language_from_string (tests[i].language, -1) :
-			     HB_LANGUAGE_INVALID;
-    hb_ot_name_get_utf8 (regions_face, HB_OT_NAME_ID_FONT_FAMILY, language, &text_size, text);
-    g_assert_cmpstr (text, ==, tests[i].name);
-  }
+  /* Windows beats Mac on encoding, then US beats UK on font order. */
+  check_family_name (regions_face, NULL, "US");
+  check_family_name (regions_face, "en", "US");
+  check_family_name (regions_face, "en-US", "US");
+  check_family_name (regions_face, "en-GB", "UK");
+  check_family_name (regions_face, "en-CA", "US");	/* Falls back to "en". */
+  check_family_name (regions_face, "fr", "");
 
   hb_face_destroy (regions_face);
 }
+
+#ifndef HB_NO_OT_NAME_LANGUAGE_AAT
+static void
+test_ot_name_exact_language (void)
+{
+  /* Two equally encoded names, with the more specific one first. */
+  static const char ltag[] =
+    "\x00\x00\x00\x01" "\x00\x00\x00\x00" "\x00\x00\x00\x02"
+    "\x00\x14\x00\x0A" "\x00\x14\x00\x05"
+    "de-CH-1901";
+  static const char name_table[] =
+    "\x00\x00" "\x00\x02" "\x00\x1E"				/* format, count, stringOffset */
+    "\x00\x00" "\x00\x04" "\x00\x00" "\x00\x01" "\x00\x06" "\x00\x00"	/* de-CH-1901 */
+    "\x00\x00" "\x00\x04" "\x00\x01" "\x00\x01" "\x00\x04" "\x00\x06"	/* de-CH */
+    "\0O\0l\0d" "\0C\0H";
+  hb_face_t *names = hb_face_builder_create ();
+  HB_FACE_ADD_TABLE (names, "ltag", ltag);
+  HB_FACE_ADD_TABLE (names, "name", name_table);
+
+  check_family_name (names, "de-CH", "CH");
+  check_family_name (names, "de-CH-1901", "Old");
+  check_family_name (names, "de-CH-1996", "CH");	/* Falls back to "de-CH". */
+  check_family_name (names, "de", "Old");		/* No exact match; use font order. */
+
+  hb_face_destroy (names);
+}
+#endif
 
 int
 main (int argc, char **argv)
@@ -215,6 +239,9 @@ main (int argc, char **argv)
   hb_test_add (test_ot_name);
   hb_test_add (test_ot_name_mac_roman);
   hb_test_add (test_ot_name_regions);
+#ifndef HB_NO_OT_NAME_LANGUAGE_AAT
+  hb_test_add (test_ot_name_exact_language);
+#endif
 
   face = hb_test_open_font_file ("fonts/cv01.otf");
   status = hb_test_run ();

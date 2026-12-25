@@ -283,7 +283,7 @@ struct NameRecord
 };
 
 static int
-_hb_ot_name_entry_cmp_key (const void *pa, const void *pb)
+_hb_ot_name_entry_cmp_key (const void *pa, const void *pb, int len = -1)
 {
   const hb_ot_name_entry_t *a = (const hb_ot_name_entry_t *) pa;
   const hb_ot_name_entry_t *b = (const hb_ot_name_entry_t *) pb;
@@ -291,16 +291,21 @@ _hb_ot_name_entry_cmp_key (const void *pa, const void *pb)
   /* Compare by name_id, then language. */
 
   if (a->name_id != b->name_id)
-    return a->name_id - b->name_id;
+    return a->name_id < b->name_id ? -1 : +1;
 
-  if (a->language == b->language) return 0;
+  if (len < 0 && a->language == b->language) return 0;
   if (!a->language) return -1;
   if (!b->language) return +1;
 
   const char *astr = hb_language_to_string (a->language);
   const char *bstr = hb_language_to_string (b->language);
 
-  return strcmp (astr, bstr);
+  if (len < 0) return strcmp (astr, bstr);
+
+  /* Only the search key is shortened. */
+  int c = strncmp (astr, bstr, len);
+  if (c) return c;
+  return bstr[len] ? -1 : 0;
 }
 
 static int
@@ -537,49 +542,47 @@ struct name
 
     hb_blob_ptr_t<name> borrow_sanitized_table () const { return table; }
 
-    /* Finds the name in the language, or else in a language that refines
-     * it, or else in those of each shorter prefix of the language: for
-     * "en-ca", "en-ca" then "en", which takes "en-us" and "en-gb" too.
-     * The best-encoded one is chosen, then the first in the font. */
+    /* Try each prefix of the requested language, longest first, along
+     * with its refinements. For each prefix prefer the best encoding,
+     * then an exact match, then font order. */
     int get_index (hb_ot_name_id_t  name_id,
 		   hb_language_t    language,
 		   unsigned int    *width=nullptr) const
     {
-      const hb_ot_name_entry_t *entry = nullptr;
       const char *request = hb_language_to_string (language);
-      if (request)
-      {
-	/* The entries with the name ID; they are sorted by it. */
-	unsigned start = 0, end = this->names.length;
-	while (start < end)
-	{
-	  unsigned mid = start + (end - start) / 2;
-	  if (this->names[mid].name_id < name_id) start = mid + 1;
-	  else end = mid;
-	}
-	end = start;
-	while (end < this->names.length && this->names[end].name_id == name_id)
-	  end++;
+      if (!request) return -1;
 
-	for (unsigned len = strlen (request); !entry;)
+      const hb_ot_name_entry_t key = {name_id, {0}, language};
+      const hb_ot_name_entry_t *entry = nullptr;
+      int len = (int) strlen (request);
+      for (;;)
+      {
+	/* Each (name ID, language) pair is unique. Refinements immediately
+	 * follow the exact match or its insertion point. */
+	unsigned start;
+	bool found = hb_bsearch_impl (&start, key, this->names.arrayZ, this->names.length,
+				      sizeof (key), _hb_ot_name_entry_cmp_key, len);
+	const hb_ot_name_entry_t *exact = found ? &this->names[start++] : nullptr;
+	for (unsigned i = start; i < this->names.length; i++)
 	{
-	  for (unsigned i = start; i < end; i++)
-	  {
-	    const hb_ot_name_entry_t &candidate = this->names[i];
-	    const char *l = hb_language_to_string (candidate.language);
-	    if (strncmp (l, request, len) != 0 || (l[len] && l[len] != '-'))
-	      continue;
-	    if (!entry ||
-		candidate.entry_score < entry->entry_score ||
-		(candidate.entry_score == entry->entry_score &&
-		 candidate.entry_index < entry->entry_index))
-	      entry = &candidate;
-	  }
-	  /* Shorten to the next prefix. */
-	  while (len && request[len - 1] != '-') len--;
-	  if (!len) break;
-	  len--;
+	  const hb_ot_name_entry_t &candidate = this->names[i];
+	  if (candidate.name_id != name_id) break;
+	  const char *l = hb_language_to_string (candidate.language);
+	  if (strncmp (l, request, len) || l[len] != '-') break;
+	  if (!entry ||
+	      candidate.entry_score < entry->entry_score ||
+	      (candidate.entry_score == entry->entry_score &&
+	       candidate.entry_index < entry->entry_index))
+	    entry = &candidate;
 	}
+	if (exact && (!entry || exact->entry_score <= entry->entry_score))
+	  entry = exact;
+	if (entry) break;
+
+	/* Shorten to the next prefix. */
+	while (len && request[len - 1] != '-') len--;
+	if (!len) break;
+	len--;
       }
 
       if (!entry)
