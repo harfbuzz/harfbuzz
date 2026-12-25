@@ -136,7 +136,7 @@ struct NameRecord
     /* Symbol. */
     if (p == 3 && e ==  0) return 8;
 
-    /* We treat all Mac Latin names as ASCII only. */
+    /* Mac OS Roman. */
     if (p == 1 && e ==  0) return 10; /* 10 is magic number :| */
 
     return UNSUPPORTED;

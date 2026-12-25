@@ -86,8 +86,8 @@ hb_ot_name_get_utf (hb_face_t       *face,
     if (width == 2) /* UTF16-BE */
       return OT::hb_ot_name_convert_utf<hb_utf16_be_t, utf_t> (bytes, text_size, text);
 
-    if (width == 1) /* ASCII */
-      return OT::hb_ot_name_convert_utf<hb_ascii_t, utf_t> (bytes, text_size, text);
+    if (width == 1) /* Mac OS Roman */
+      return OT::hb_ot_name_convert_utf<hb_macroman_t, utf_t> (bytes, text_size, text);
   }
 
   if (text_size)
