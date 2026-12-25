@@ -430,16 +430,22 @@ struct gvar_GVAR
                                                        (char *) glyph_var_data_offsets));
   }
 
-  bool instantiate (hb_subset_context_t *c) const
+  using subset_state_t = glyph_variations_t<GlyphCountType>;
+
+  bool instantiate (hb_subset_context_t *c, subset_state_t& glyph_vars) const
   {
     TRACE_SUBSET (this);
-    glyph_variations_t<GlyphCountType> glyph_vars;
-    if (!decompile_glyph_variations (c, glyph_vars))
-      return_trace (false);
+    /* Rebasing can grow gvar beyond the initial buffer. Only serialization
+     * depends on that buffer, so compile the tuples just once. */
+    if (!glyph_vars.glyph_variations)
+    {
+      if (!decompile_glyph_variations (c, glyph_vars))
+        return_trace (false);
 
-    if (!glyph_vars.instantiate (c->plan)) return_trace (false);
-    if (!glyph_vars.compile_bytes (c->plan->axes_index_map, c->plan->axes_old_index_tag_map))
-      return_trace (false);
+      if (!glyph_vars.instantiate (c->plan)) return_trace (false);
+      if (!glyph_vars.compile_bytes (c->plan->axes_index_map, c->plan->axes_old_index_tag_map))
+        return_trace (false);
+    }
 
     unsigned axis_count = c->plan->axes_index_map.get_population ();
     unsigned num_glyphs = c->plan->num_output_glyphs ();
@@ -452,14 +458,14 @@ struct gvar_GVAR
     return_trace (serialize (c->serializer, glyph_vars, it, axis_count, num_glyphs, force_long_offsets));
   }
 
-  bool subset (hb_subset_context_t *c) const
+  bool subset (hb_subset_context_t *c, subset_state_t& glyph_vars) const
   {
     TRACE_SUBSET (this);
     if (c->plan->all_axes_pinned)
       return_trace (false);
 
     if (c->plan->normalized_coords)
-      return_trace (instantiate (c));
+      return_trace (instantiate (c, glyph_vars));
 
     unsigned glyph_count = version.to_int () ? c->plan->source->get_num_glyphs () : 0;
 
