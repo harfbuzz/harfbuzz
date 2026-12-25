@@ -115,6 +115,30 @@ struct NameRecord
     return HB_LANGUAGE_INVALID;
   }
 
+  /* Whether a Mac (1, 0) record really is Mac OS Roman.  These languages
+   * use variants of it under the same encoding, which we do not decode. */
+  bool is_mac_roman () const
+  {
+    if (platformID != 1 || encodingID != 0) return false;
+    switch ((unsigned) languageID)
+    {
+    case  15: /* Icelandic */
+    case  17: /* Turkish */
+    case  18: /* Croatian */
+    case  30: /* Faroese */
+    case  35: /* Irish Gaelic */
+    case  37: /* Romanian */
+    case 128: /* Welsh */
+    case 140: /* Scottish Gaelic */
+    case 142: /* Breton */
+    case 145: /* Manx Gaelic */
+    case 146: /* Irish Gaelic, with dot above */
+      return false;
+    default:
+      return true;
+    }
+  }
+
   uint16_t score () const
   {
     /* Same order as in cmap::find_best_subtable(). */
@@ -549,6 +573,9 @@ struct name
 
       return entry->entry_index;
     }
+
+    bool is_mac_roman (unsigned int idx) const
+    { return table->nameRecordZ[idx].is_mac_roman (); }
 
     hb_bytes_t get_name (unsigned int idx) const
     {

@@ -109,10 +109,13 @@ test_ot_name (void)
 static void
 test_ot_name_mac_roman (void)
 {
-  /* A name table holding one Mac OS Roman family name, "Groß © 1–2". */
+  /* A name table holding a Mac Roman-script family name, "Groß © 1–2",
+   * in English and in Turkish.  Turkish uses a variant of Mac OS Roman,
+   * which we read as ASCII only. */
   static const char name_table[] =
-    "\x00\x00" "\x00\x01" "\x00\x12"				/* format, count, stringOffset */
+    "\x00\x00" "\x00\x02" "\x00\x1E"				/* format, count, stringOffset */
     "\x00\x01" "\x00\x00" "\x00\x00" "\x00\x01" "\x00\x0A" "\x00\x00"	/* Mac, Roman, English, family */
+    "\x00\x01" "\x00\x00" "\x00\x11" "\x00\x01" "\x00\x0A" "\x00\x00"	/* Mac, Roman, Turkish, family */
     "Gro\xA7 \xA9 1\xD0" "2";
   hb_face_t *builder = hb_face_builder_create ();
   hb_blob_t *blob = hb_blob_create (name_table, sizeof (name_table) - 1,
@@ -139,6 +142,12 @@ test_ot_name_mac_roman (void)
   g_assert_cmpuint (text32[3], ==, 0x00DFu);
   g_assert_cmpuint (text32[5], ==, 0x00A9u);
   g_assert_cmpuint (text32[8], ==, 0x2013u);
+
+  text_size = sizeof (text);
+  g_assert_cmpuint (16, ==, hb_ot_name_get_utf8 (mac_face, HB_OT_NAME_ID_FONT_FAMILY,
+						  hb_language_from_string ("tr", -1),
+						  &text_size, text));
+  g_assert_cmpstr (text, ==, "Gro\xEF\xBF\xBD \xEF\xBF\xBD 1\xEF\xBF\xBD" "2");
 
   hb_face_destroy (mac_face);
 }
