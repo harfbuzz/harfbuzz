@@ -89,7 +89,7 @@ test_ot_name (void)
   char text[10];
   unsigned int text_size = 10;
   entries = hb_ot_name_list_names (face, &num_entries);
-  /* Mac English and Windows US English, six names each. */
+  /* Mac English and Windows US English, twelve names each. */
   g_assert_cmpuint (24, ==, num_entries);
   g_assert_cmpstr (hb_language_to_string (entries[6].language), ==, "en");
   name_id = entries[7].name_id;
@@ -108,6 +108,59 @@ test_ot_name (void)
   g_assert_cmpuint (0, ==, hb_ot_name_get_utf8 (face, name_id, hb_language_from_string ("fa_IR", -1), &text_size, text));
 }
 
+static hb_face_t *
+create_face_with_name_table (const char *name_table, unsigned int length)
+{
+  hb_face_t *builder = hb_face_builder_create ();
+  hb_blob_t *blob = hb_blob_create (name_table, length,
+				    HB_MEMORY_MODE_READONLY, NULL, NULL);
+  hb_face_builder_add_table (builder, HB_TAG ('n','a','m','e'), blob);
+  hb_blob_destroy (blob);
+  blob = hb_face_reference_blob (builder);
+  hb_face_destroy (builder);
+  hb_face_t *result = hb_face_create (blob, 0);
+  hb_blob_destroy (blob);
+  return result;
+}
+
+static void
+test_ot_name_mac_roman (void)
+{
+  /* A name table holding a Mac Roman-script family name, "Groß © 1–2",
+   * in English and in Turkish.  Turkish uses a variant of Mac OS Roman,
+   * which we read as ASCII only. */
+  static const char name_table[] =
+    "\x00\x00" "\x00\x02" "\x00\x1E"				/* format, count, stringOffset */
+    "\x00\x01" "\x00\x00" "\x00\x00" "\x00\x01" "\x00\x0A" "\x00\x00"	/* Mac, Roman, English, family */
+    "\x00\x01" "\x00\x00" "\x00\x11" "\x00\x01" "\x00\x0A" "\x00\x00"	/* Mac, Roman, Turkish, family */
+    "Gro\xA7 \xA9 1\xD0" "2";
+  hb_face_t *mac_face = create_face_with_name_table (name_table, sizeof (name_table) - 1);
+
+  char text[32];
+  unsigned int text_size = sizeof (text);
+  g_assert_cmpuint (14, ==, hb_ot_name_get_utf8 (mac_face, HB_OT_NAME_ID_FONT_FAMILY,
+						  hb_language_from_string ("en", -1),
+						  &text_size, text));
+  g_assert_cmpstr (text, ==, "Gro\xC3\x9F \xC2\xA9 1\xE2\x80\x93" "2");
+
+  uint32_t text32[16];
+  text_size = G_N_ELEMENTS (text32);
+  g_assert_cmpuint (10, ==, hb_ot_name_get_utf32 (mac_face, HB_OT_NAME_ID_FONT_FAMILY,
+						   hb_language_from_string ("en", -1),
+						   &text_size, text32));
+  g_assert_cmpuint (text32[3], ==, 0x00DFu);
+  g_assert_cmpuint (text32[5], ==, 0x00A9u);
+  g_assert_cmpuint (text32[8], ==, 0x2013u);
+
+  text_size = sizeof (text);
+  g_assert_cmpuint (16, ==, hb_ot_name_get_utf8 (mac_face, HB_OT_NAME_ID_FONT_FAMILY,
+						  hb_language_from_string ("tr", -1),
+						  &text_size, text));
+  g_assert_cmpstr (text, ==, "Gro\xEF\xBF\xBD \xEF\xBF\xBD 1\xEF\xBF\xBD" "2");
+
+  hb_face_destroy (mac_face);
+}
+
 static void
 test_ot_name_regions (void)
 {
@@ -119,15 +172,7 @@ test_ot_name_regions (void)
     "\x00\x03" "\x00\x01" "\x04\x09" "\x00\x01" "\x00\x04" "\x00\x03"	/* Windows, Unicode BMP, en-US */
     "\x00\x03" "\x00\x01" "\x08\x09" "\x00\x01" "\x00\x04" "\x00\x07"	/* Windows, Unicode BMP, en-GB */
     "Mac" "\x00U\x00S" "\x00U\x00K";
-  hb_face_t *builder = hb_face_builder_create ();
-  hb_blob_t *blob = hb_blob_create (name_table, sizeof (name_table) - 1,
-				    HB_MEMORY_MODE_READONLY, NULL, NULL);
-  hb_face_builder_add_table (builder, HB_TAG ('n','a','m','e'), blob);
-  hb_blob_destroy (blob);
-  blob = hb_face_reference_blob (builder);
-  hb_face_destroy (builder);
-  hb_face_t *regions_face = hb_face_create (blob, 0);
-  hb_blob_destroy (blob);
+  hb_face_t *regions_face = create_face_with_name_table (name_table, sizeof (name_table) - 1);
 
   unsigned int num_entries;
   const hb_ot_name_entry_t *entries = hb_ot_name_list_names (regions_face, &num_entries);
@@ -168,6 +213,7 @@ main (int argc, char **argv)
 
   hb_test_add (test_ot_layout_feature_get_name_ids_and_characters);
   hb_test_add (test_ot_name);
+  hb_test_add (test_ot_name_mac_roman);
   hb_test_add (test_ot_name_regions);
 
   face = hb_test_open_font_file ("fonts/cv01.otf");
