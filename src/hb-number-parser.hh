@@ -130,7 +130,7 @@ struct hb_number_parser_t
       v *= 1e308;
       e -= 308;
     }
-    while (e < -308 && v != 0)
+    while (e < -308)
     {
       v /= 1e308;
       e += 308;
