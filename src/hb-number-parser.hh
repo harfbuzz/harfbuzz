@@ -206,13 +206,11 @@ private:
 
   void add_fraction_digit (int digit)
   {
-    /* With a zero integer part, a long run of fraction leading
-     * zeros would underflow fraction.get_value() to zero before
-     * a positive exponent could recover it.  Count only the
-     * first 300 such zeros in the fraction and account for the
-     * rest in exp_adjust.  With a nonzero integer part those
-     * digits are negligible and are simply dropped. */
-    if (unlikely (fraction.is_zero () && fraction.get_count () >= 300))
+    /* The fraction accumulator can retain up to 20 significant digits.
+     * Leave room for them in hb_pow10 (count), which stops at 308.
+     * With a zero integer part, shift extra leading zeros into the
+     * exponent. Otherwise the remaining fraction is negligible. */
+    if (unlikely (fraction.get_count () >= 308 - 20 && fraction.is_zero ()))
     {
       if (value == 0 && digit == 0)
 	exp_adjust--;
