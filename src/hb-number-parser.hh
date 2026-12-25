@@ -119,15 +119,13 @@ struct hb_number_parser_t
      * but exp_overflow didn't fire.  Preserves -0.0 for "-0e<...>". */
     if (v == 0) return v;
 
-    /* Net exponent: the explicit exponent plus the adjustment for
-     * mantissa digits that could not be accumulated without
-     * overflowing/underflowing the double mantissa (e.g. the
-     * 400-digit mantissa in "1" followed by 400 zeros and "e-400",
-     * whose value is 1, not infinity).  Apply it in 1e308 chunks;
-     * the loop ends after a few iterations once v saturates to
-     * infinity or zero, however large the exponent is. */
-    int64_t e = (exp_neg ? -exp : exp) + exp_adjust;
-    while (e > 308 && v != HUGE_VAL && v != -HUGE_VAL)
+    /* Allow cancellation before bounding the net exponent. Three
+     * factors of 1e308 span the entire double range, including
+     * subnormals. Bound the work even when directed rounding keeps
+     * the result finite and nonzero. */
+    int64_t e = hb_saturate_add (exp_neg ? -exp : exp, exp_adjust);
+    e = hb_clamp (e, -3 * 308, 3 * 308);
+    while (e > 308)
     {
       v *= 1e308;
       e -= 308;
