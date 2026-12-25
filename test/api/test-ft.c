@@ -33,6 +33,7 @@
 #include "hb-ot.h"
 
 #include FT_FONT_FORMATS_H
+#include FT_MULTIPLE_MASTERS_H
 
 static FT_Library ft_library;
 
@@ -932,6 +933,28 @@ test_ft_variations_out_of_range (void)
 
   hb_face_destroy (face);
 }
+
+#ifdef HAVE_FT_SET_VAR_BLEND_COORDINATES
+static void
+test_ft_variations_normalized (void)
+{
+  hb_face_t *face = hb_test_open_font_file ("fonts/Roboto-Variable.abc.ttf");
+  hb_font_t *font = hb_font_create (face);
+  const int coords[] = {8192, -4096};
+  hb_font_set_var_coords_normalized (font, coords, 2);
+  hb_ft_font_set_funcs (font);
+
+  /* The new FreeType face should have the same blend in 16.16. */
+  FT_Face ft_face = hb_ft_font_get_ft_face (font);
+  FT_Fixed actual[2];
+  g_assert_cmpint (FT_Get_Var_Blend_Coordinates (ft_face, 2, actual), ==, 0);
+  g_assert_cmpint (actual[0], ==, 32768);
+  g_assert_cmpint (actual[1], ==, -16384);
+
+  hb_font_destroy (font);
+  hb_face_destroy (face);
+}
+#endif
 #endif
 
 /* The smallest scale has no positive counterpart, and is taken for the next
@@ -976,6 +999,9 @@ main (int argc, char **argv)
 #endif
 #if defined(HAVE_FT_GET_VAR_BLEND_COORDINATES) && !defined(HB_NO_VAR)
   hb_test_add (test_ft_variations_out_of_range);
+#ifdef HAVE_FT_SET_VAR_BLEND_COORDINATES
+  hb_test_add (test_ft_variations_normalized);
+#endif
 #endif
   hb_test_add (test_native_ft_v_metrics_batched);
 
