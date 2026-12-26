@@ -1559,6 +1559,217 @@ test_paint_sweep_coincident (void)
   hb_face_destroy (face);
 }
 
+struct custom_stops_t
+{
+  const hb_color_stop_t *stops;
+  unsigned count;
+  bool override_count;
+  unsigned fetched_count;
+};
+
+static unsigned int
+get_custom_color_stops (hb_color_line_t *color_line HB_UNUSED,
+			void *color_line_data,
+			unsigned int start,
+			unsigned int *count,
+			hb_color_stop_t *color_stops,
+			void *user_data HB_UNUSED)
+{
+  const custom_stops_t *s = (const custom_stops_t *) color_line_data;
+  if (count)
+  {
+    unsigned n = 0;
+    for (unsigned i = start; i < s->count && n < *count; i++, n++)
+      color_stops[n] = s->stops[i];
+    *count = s->override_count ? s->fetched_count : n;
+  }
+  return s->count;
+}
+
+static void
+test_paint_gradient_extreme_stop_offsets (void)
+{
+  /* 8 stops matches hb_vector_t's initial allocation capacity, so any
+   * one-past-the-end read in evaluate_color_line() crosses the heap
+   * allocation boundary under ASan. */
+  const hb_color_stop_t wide_stops[8] = {
+    { -3e38f, false, HB_COLOR (255, 0, 0, 255) },
+    { -2e38f, false, HB_COLOR (224, 0, 32, 255) },
+    { -1e38f, false, HB_COLOR (192, 0, 64, 255) },
+    {  0.f,   false, HB_COLOR (128, 0, 128, 255) },
+    {  0.5e38f, false, HB_COLOR (96, 0, 160, 255) },
+    {  1e38f, false, HB_COLOR (64, 0, 192, 255) },
+    {  2e38f, false, HB_COLOR (32, 0, 224, 255) },
+    {  3e38f, false, HB_COLOR (0, 0, 255, 255) },
+  };
+  const hb_color_stop_t nan_stops[8] = {
+    { 0.f,      false, HB_COLOR (255, 0, 0, 255) },
+    { 0.1f,     false, HB_COLOR (224, 0, 32, 255) },
+    { 0.2f,     false, HB_COLOR (192, 0, 64, 255) },
+    { 0.3f,     false, HB_COLOR (128, 0, 128, 255) },
+    { 0.4f,     false, HB_COLOR (96, 0, 160, 255) },
+    { 0.5f,     false, HB_COLOR (64, 0, 192, 255) },
+    { 0.6f,     false, HB_COLOR (32, 0, 224, 255) },
+    { NAN,      false, HB_COLOR (0, 0, 255, 255) },
+  };
+  const hb_color_stop_t inf_stops[8] = {
+    { -INFINITY, false, HB_COLOR (255, 0, 0, 255) },
+    { -2.f,      false, HB_COLOR (224, 0, 32, 255) },
+    { -1.f,      false, HB_COLOR (192, 0, 64, 255) },
+    {  0.f,      false, HB_COLOR (128, 0, 128, 255) },
+    {  0.25f,    false, HB_COLOR (96, 0, 160, 255) },
+    {  0.5f,     false, HB_COLOR (64, 0, 192, 255) },
+    {  1.f,      false, HB_COLOR (32, 0, 224, 255) },
+    {  INFINITY, false, HB_COLOR (0, 0, 255, 255) },
+  };
+  const custom_stops_t cases[] = {
+    { wide_stops, 8, false, 0 },
+    { nan_stops,  8, false, 0 },
+    { inf_stops,  8, false, 0 },
+  };
+  const unsigned sizes[] = { 4, 64 }; /* direct evaluation and LUT paths */
+
+  hb_raster_paint_t *paint = hb_raster_paint_create_or_fail ();
+  g_assert_nonnull (paint);
+  hb_paint_funcs_t *funcs = hb_raster_paint_get_funcs (paint);
+
+  for (unsigned c = 0; c < G_N_ELEMENTS (cases); c++)
+  {
+    hb_paint_extend_t extend = HB_PAINT_EXTEND_PAD;
+    hb_color_line_t line = {};
+    line.data = const_cast<custom_stops_t *> (&cases[c]);
+    line.get_color_stops = get_custom_color_stops;
+    line.get_extend = extend_from_user_data;
+    line.get_extend_user_data = &extend;
+
+    for (unsigned s = 0; s < G_N_ELEMENTS (sizes); s++)
+    {
+      unsigned sz = sizes[s];
+      hb_raster_extents_t extents = {0, 0, sz, sz, 0};
+
+      /* Linear gradient: anchors chosen so wide_stops [-3e38, +3e38]
+       * rescales onto finite pixel range [-30, +30]. */
+      hb_raster_paint_set_extents (paint, &extents);
+      hb_paint_push_clip_rectangle (funcs, paint, 0, 0, (float) sz, (float) sz);
+      hb_paint_linear_gradient (funcs, paint, &line,
+				0.f, 0.f, 1e-37f, 0.f, 0.f, 1.f);
+      hb_paint_pop_clip (funcs, paint);
+      hb_raster_image_t *img = hb_raster_paint_render (paint);
+      g_assert_nonnull (img);
+      if (c == 0)
+      {
+	hb_raster_extents_t ext;
+	hb_raster_image_get_extents (img, &ext);
+	const uint8_t *buf = hb_raster_image_get_buffer (img);
+	/* Pixel (0, 0) at x = 0.5 in [-30, +30] is near the midpoint of
+	 * blue->red and must be fully opaque. */
+	g_assert_cmpuint (buf[3], ==, 255);
+	g_assert_cmpuint (buf[0], >, 100);
+	g_assert_cmpuint (buf[2], >, 100);
+      }
+      hb_raster_image_destroy (img);
+
+      /* Radial gradient. */
+      hb_raster_paint_set_extents (paint, &extents);
+      hb_paint_push_clip_rectangle (funcs, paint, 0, 0, (float) sz, (float) sz);
+      hb_paint_radial_gradient (funcs, paint, &line,
+				0.f, 0.f, 0.f, 1e-37f, 0.f, 1e-37f);
+      hb_paint_pop_clip (funcs, paint);
+      img = hb_raster_paint_render (paint);
+      g_assert_nonnull (img);
+      hb_raster_image_destroy (img);
+
+      /* Sweep gradient. */
+      hb_raster_paint_set_extents (paint, &extents);
+      hb_paint_push_clip_rectangle (funcs, paint, 0, 0, (float) sz, (float) sz);
+      hb_paint_sweep_gradient (funcs, paint, &line,
+			       2.f, 2.f, 0.f, 1e-38f);
+      hb_paint_pop_clip (funcs, paint);
+      img = hb_raster_paint_render (paint);
+      g_assert_nonnull (img);
+      hb_raster_image_destroy (img);
+    }
+  }
+
+  /* Callback returning inconsistent stop counts on the second call
+   * (zero, fewer than initially queried, or > INT_MAX). */
+  const hb_color_stop_t unit_stops[4] = {
+    { 0.f,  false, HB_COLOR (255, 0, 0, 255) },
+    { 0.25f, false, HB_COLOR (192, 0, 64, 255) },
+    { 0.5f, false, HB_COLOR (64, 0, 192, 255) },
+    { 1.f,  false, HB_COLOR (0, 0, 255, 255) },
+  };
+  const unsigned bogus_counts[] = { 0u, 2u, ~0u };
+  for (unsigned b = 0; b < G_N_ELEMENTS (bogus_counts); b++)
+  {
+    custom_stops_t cs = { unit_stops, 4, true, bogus_counts[b] };
+    hb_paint_extend_t extend = HB_PAINT_EXTEND_PAD;
+    hb_color_line_t line = {};
+    line.data = &cs;
+    line.get_color_stops = get_custom_color_stops;
+    line.get_extend = extend_from_user_data;
+    line.get_extend_user_data = &extend;
+
+    hb_raster_extents_t extents = {0, 0, 4, 4, 0};
+    hb_raster_paint_set_extents (paint, &extents);
+    hb_paint_push_clip_rectangle (funcs, paint, 0, 0, 4.f, 4.f);
+    hb_paint_sweep_gradient (funcs, paint, &line, 2.f, 2.f, 0.f, 1.f);
+    hb_paint_pop_clip (funcs, paint);
+    hb_raster_image_t *img = hb_raster_paint_render (paint);
+    g_assert_nonnull (img);
+    const uint8_t *buf = hb_raster_image_get_buffer (img);
+    g_assert_cmpuint (buf[3], ==, bogus_counts[b] == 0u ? 0u : 255u);
+    hb_raster_image_destroy (img);
+  }
+
+  hb_raster_paint_destroy (paint);
+}
+
+static void
+test_paint_linear_gradient_hard_stop_transition (void)
+{
+  /* 1x1 PAD linear gradient whose pixel center (0.5, 0.5) lands exactly
+   * on the hard stop at 0.5 within [0.02, 0.82].  Keeping ordinary finite
+   * spans in float32 keeps the normalized stop aligned with the raster
+   * projection so the pixel renders red rather than shifting to blue. */
+  const hb_color_stop_t stops[4] = {
+    { 0.02f, false, HB_COLOR (255, 0, 0, 255) }, /* blue */
+    { 0.5f,  false, HB_COLOR (255, 0, 0, 255) }, /* blue */
+    { 0.5f,  false, HB_COLOR (0, 0, 255, 255) }, /* red */
+    { 0.82f, false, HB_COLOR (0, 0, 255, 255) }, /* red */
+  };
+  custom_stops_t cs = { stops, 4, false, 0 };
+  hb_paint_extend_t extend = HB_PAINT_EXTEND_PAD;
+  hb_color_line_t line = {};
+  line.data = &cs;
+  line.get_color_stops = get_custom_color_stops;
+  line.get_extend = extend_from_user_data;
+  line.get_extend_user_data = &extend;
+
+  hb_raster_paint_t *paint = hb_raster_paint_create_or_fail ();
+  g_assert_nonnull (paint);
+  hb_paint_funcs_t *funcs = hb_raster_paint_get_funcs (paint);
+
+  hb_raster_extents_t extents = {0, 0, 1, 1, 0};
+  hb_raster_paint_set_extents (paint, &extents);
+  hb_paint_push_clip_rectangle (funcs, paint, 0.f, 0.f, 1.f, 1.f);
+  hb_paint_linear_gradient (funcs, paint, &line,
+			    0.f, 0.f, 1.f, 0.f, 0.f, 1.f);
+  hb_paint_pop_clip (funcs, paint);
+
+  hb_raster_image_t *img = hb_raster_paint_render (paint);
+  g_assert_nonnull (img);
+  const uint8_t *buf = hb_raster_image_get_buffer (img);
+  /* BGRA: opaque red (0, 0, 255, 255). */
+  g_assert_cmpuint (buf[0], ==, 0);
+  g_assert_cmpuint (buf[1], ==, 0);
+  g_assert_cmpuint (buf[2], ==, 255);
+  g_assert_cmpuint (buf[3], ==, 255);
+
+  hb_raster_image_destroy (img);
+  hb_raster_paint_destroy (paint);
+}
+
 /* ── main ────────────────────────────────────────────────────────── */
 
 int
@@ -1599,6 +1810,8 @@ main (int argc, char **argv)
   hb_test_add (test_paint_clipped_layers);
   hb_test_add (test_paint_hsl_luminosity_weights);
   hb_test_add (test_paint_sweep_coincident);
+  hb_test_add (test_paint_gradient_extreme_stop_offsets);
+  hb_test_add (test_paint_linear_gradient_hard_stop_transition);
 
   return hb_test_run ();
 }

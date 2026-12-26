@@ -1072,15 +1072,34 @@ hb_paint_normalize_color_line (hb_color_stop_t *stops,
 
   hb_color_stops_sort (stops, len);
 
-  float mn = stops[0].offset, mx = stops[0].offset;
-  for (unsigned i = 1; i < len; i++)
+  /* hb_color_stops_sort() places NaN last, so both endpoints are finite
+   * if and only if every stop offset is finite. */
+  float mn = stops[0].offset, mx = stops[len - 1].offset;
+  if (unlikely (!std::isfinite (mn) || !std::isfinite (mx)))
   {
-    mn = hb_min (mn, stops[i].offset);
-    mx = hb_max (mx, stops[i].offset);
-  }
-  if (mn != mx)
     for (unsigned i = 0; i < len; i++)
-      stops[i].offset = (stops[i].offset - mn) / (mx - mn);
+      stops[i].offset = 0.f;
+    *min = *max = 0.f;
+    return;
+  }
+
+  /* Keep the original float32 normalization when the span fits in float,
+   * preserving exact hard-stop transitions; widen to double only when
+   * (mx - mn) overflows float (e.g. [-3e38, +3e38]). */
+  float range = mx - mn;
+  if (likely (std::isfinite (range)))
+  {
+    if (range > 0.f)
+      for (unsigned i = 0; i < len; i++)
+	stops[i].offset = (stops[i].offset - mn) / range;
+  }
+  else
+  {
+    double drange = (double) mx - (double) mn;
+    for (unsigned i = 0; i < len; i++)
+      stops[i].offset = hb_clamp ((float) (((double) stops[i].offset - (double) mn) / drange),
+				  0.f, 1.f);
+  }
 
   *min = mn;
   *max = mx;

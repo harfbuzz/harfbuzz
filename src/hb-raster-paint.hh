@@ -392,7 +392,8 @@ struct hb_raster_paint_t
       return false;
     }
     hb_color_line_get_color_stops (color_line, 0, &count, scratch_color_stops.arrayZ);
-    return true;
+    scratch_color_stops.shrink (hb_min (count, scratch_color_stops.length), false);
+    return scratch_color_stops.length > 0;
   }
 };
 
