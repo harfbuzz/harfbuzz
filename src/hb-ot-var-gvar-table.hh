@@ -336,6 +336,14 @@ struct gvar_GVAR
   static constexpr unsigned glyph_count_max ()
   { return (1u << (8 * GlyphCountType::static_size)) - 1; }
 
+  /* gvar can cover fewer glyphs than the font has.  Those past its end have
+   * no variation data.  A saturated count means all glyphs of the font. */
+  unsigned get_glyph_count (unsigned num_glyphs) const
+  {
+    unsigned count = glyphCountX;
+    return count < glyph_count_max () ? hb_min (count, num_glyphs) : num_glyphs;
+  }
+
   bool has_data () const { return version.to_int () != 0; }
 
   bool sanitize_shallow (hb_sanitize_context_t *c) const
@@ -346,8 +354,8 @@ struct gvar_GVAR
 		  (version.major == 1) &&
 		  sharedTuples.sanitize (c, this, axisCount * sharedTupleCount) &&
 		  (is_long_offset () ?
-		     c->check_array (get_long_offset_array (), c->get_num_glyphs () + 1) :
-		     c->check_array (get_short_offset_array (), c->get_num_glyphs () + 1)));
+		     c->check_array (get_long_offset_array (), get_glyph_count (c->get_num_glyphs ()) + 1) :
+		     c->check_array (get_short_offset_array (), get_glyph_count (c->get_num_glyphs ()) + 1)));
   }
 
   /* GlyphVariationData not sanitized here; must be checked while accessing each glyph variation data */
@@ -357,6 +365,7 @@ struct gvar_GVAR
   bool decompile_glyph_variations (hb_subset_context_t *c,
                                    glyph_variations_t<GlyphCountType>& glyph_vars /* OUT */) const
   {
+    unsigned glyph_count = get_glyph_count (c->plan->source->get_num_glyphs ());
     hb_hashmap_t<hb_codepoint_t, hb_bytes_t> new_gid_var_data_map;
     auto it = hb_iter (c->plan->new_to_old_gid_list);
     if (it->first == 0 && !(c->plan->flags & HB_SUBSET_FLAGS_NOTDEF_OUTLINE))
@@ -369,7 +378,7 @@ struct gvar_GVAR
     {
       hb_codepoint_t new_gid = _.first;
       hb_codepoint_t old_gid = _.second;
-      hb_bytes_t var_data_bytes = get_glyph_var_data_bytes (c->source_blob, glyphCountX, old_gid);
+      hb_bytes_t var_data_bytes = get_glyph_var_data_bytes (c->source_blob, glyph_count, old_gid);
       new_gid_var_data_map.set (new_gid, var_data_bytes);
     }
 
@@ -467,7 +476,7 @@ struct gvar_GVAR
     if (c->plan->normalized_coords)
       return_trace (instantiate (c, glyph_vars));
 
-    unsigned glyph_count = version.to_int () ? c->plan->source->get_num_glyphs () : 0;
+    unsigned glyph_count = version.to_int () ? get_glyph_count (c->plan->source->get_num_glyphs ()) : 0;
 
     gvar_GVAR *out = c->serializer->allocate_min<gvar_GVAR> ();
     if (unlikely (!out)) return_trace (false);
@@ -689,7 +698,7 @@ struct gvar_GVAR
     {
       table = hb_sanitize_context_t ().reference_table<gvar_GVAR> (face, T::tableTag);
       /* If sanitize failed, set glyphCount to 0. */
-      glyphCount = table->version.to_int () ? face->get_num_glyphs () : 0;
+      glyphCount = table->version.to_int () ? table->get_glyph_count (face->get_num_glyphs ()) : 0;
 
       /* Most shared tuples peak at one or two axes only.  Record those, so
        * that calculate_scalar() does not have to look for them among all
@@ -1137,8 +1146,8 @@ struct gvar_GVAR
 		sharedTuples;	/* Offset from the start of this table to the shared tuple records.
 				 * Array of tuple records shared across all glyph variation data tables. */
   GlyphCountType
-		glyphCountX;	/* The number of glyphs in this font. This must match the number of
-				 * glyphs stored elsewhere in the font. */
+		glyphCountX;	/* The number of glyphs in this table. It can be less than the number
+				 * of glyphs in the font; see get_glyph_count (). */
   HBUINT16	flags;		/* Bit-field that gives the format of the offset array that follows.
 				 * If bit 0 is clear, the offsets are uint16; if bit 0 is set, the
 				 * offsets are uint32. */
