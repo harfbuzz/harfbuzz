@@ -120,6 +120,61 @@ test_array_length (const T &array)
   static_assert (ARRAY_LENGTH (array[0]) == 2, "");
 }
 
+template <typename T>
+static HB_NEVER_INLINE T
+clamp_to_double (double v)
+{
+  return hb_clamp_to<T> (v);
+}
+
+template <typename T>
+static HB_NEVER_INLINE T
+clamp_to_float (float v)
+{
+  return hb_clamp_to<T> (v);
+}
+
+static void
+test_clamp_to ()
+{
+  const double inf = std::numeric_limits<double>::infinity ();
+  const double nan = std::numeric_limits<double>::quiet_NaN ();
+  const float finf = std::numeric_limits<float>::infinity ();
+  const float fnan = std::numeric_limits<float>::quiet_NaN ();
+
+  /* 64-bit signed: (double) INT64_MAX rounds up to 2^63, which is outside
+   * int64_t and must saturate to INT64_MAX without float-cast overflow. */
+  const double two63 = 9223372036854775808.0; /* 2^63 */
+  hb_always_assert (clamp_to_double<int64_t> (nextafter (two63, 0.0)) == INT64_C (9223372036854774784));
+  hb_always_assert (clamp_to_double<int64_t> (two63) == INT64_MAX);
+  hb_always_assert (clamp_to_double<int64_t> (inf) == INT64_MAX);
+  hb_always_assert (clamp_to_double<int64_t> (nextafter (-two63, 0.0)) == -INT64_C (9223372036854774784));
+  hb_always_assert (clamp_to_double<int64_t> (-two63) == INT64_MIN);
+  hb_always_assert (clamp_to_double<int64_t> (nextafter (-two63, -inf)) == INT64_MIN);
+  hb_always_assert (clamp_to_double<int64_t> (-inf) == INT64_MIN);
+  hb_always_assert (clamp_to_double<int64_t> (nan) == INT64_MIN);
+  hb_always_assert (clamp_to_float<int64_t> (nextafterf (9223372036854775808.f, 0.f)) == INT64_C (9223371487098961920));
+  hb_always_assert (clamp_to_float<int64_t> (9223372036854775808.f) == INT64_MAX);
+  hb_always_assert (clamp_to_float<int64_t> (finf) == INT64_MAX);
+  hb_always_assert (clamp_to_float<int64_t> (-finf) == INT64_MIN);
+  hb_always_assert (clamp_to_float<int64_t> (fnan) == INT64_MIN);
+
+  /* 64-bit unsigned: (double) UINT64_MAX rounds up to 2^64. */
+  const double two64 = 18446744073709551616.0; /* 2^64 */
+  hb_always_assert (clamp_to_double<uint64_t> (nextafter (two64, 0.0)) == UINT64_C (18446744073709549568));
+  hb_always_assert (clamp_to_double<uint64_t> (two64) == UINT64_MAX);
+  hb_always_assert (clamp_to_double<uint64_t> (inf) == UINT64_MAX);
+  hb_always_assert (clamp_to_double<uint64_t> (0.0) == 0u);
+  hb_always_assert (clamp_to_double<uint64_t> (nextafter (0.0, -1.0)) == 0u);
+  hb_always_assert (clamp_to_double<uint64_t> (-inf) == 0u);
+  hb_always_assert (clamp_to_double<uint64_t> (nan) == 0u);
+  hb_always_assert (clamp_to_float<uint64_t> (nextafterf (18446744073709551616.f, 0.f)) == UINT64_C (18446742974197923840));
+  hb_always_assert (clamp_to_float<uint64_t> (18446744073709551616.f) == UINT64_MAX);
+  hb_always_assert (clamp_to_float<uint64_t> (finf) == UINT64_MAX);
+  hb_always_assert (clamp_to_float<uint64_t> (-finf) == 0u);
+  hb_always_assert (clamp_to_float<uint64_t> (fnan) == 0u);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -207,6 +262,7 @@ main (int argc, char **argv)
   hb_always_assert (hb_clamp_to<int> ((int64_t) 1) == 1);
   hb_always_assert (hb_clamp_to<int> ((int64_t) INT_MAX + 1) == INT_MAX);
   hb_always_assert (hb_clamp_to<int> ((int64_t) INT_MIN - 1) == INT_MIN);
+  test_clamp_to ();
 
   int64_t budget = 10;
   hb_always_assert (hb_budget_spend (budget, 4, 2));
