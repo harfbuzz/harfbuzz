@@ -646,8 +646,9 @@ hb_ft_get_glyph_v_advances (hb_font_t* font, void* font_data,
       double scaled = floor ((-(double) v + (1<<9)) / (1<<10));
       advance = hb_clamp_to<hb_position_t> ((double) y_mult * scaled);
       /* The advance is <= 0 for y_scale >= 0, which hb_cache_t cannot hold;
-       * cache its non-negative magnitude.  Failures (advance 0) cache too. */
-      ft_font->v_advance_cache.set (glyph, negative ? advance : -advance);
+       * cache its non-negative magnitude (negated in unsigned so INT32_MIN
+       * does not overflow).  Failures (advance 0) cache too. */
+      ft_font->v_advance_cache.set (glyph, negative ? (unsigned) advance : 0u - (unsigned) advance);
     }
 
     *first_advance = advance;
@@ -726,8 +727,8 @@ hb_ft_get_glyph_v_origins (hb_font_t *font,
       y = hb_clamp_to<hb_position_t> ((double) y_mult *
 				      ((double) ft_face->glyph->metrics.horiBearingY +
 				       ft_face->glyph->metrics.vertBearingY));
-      ft_font->v_origin_x_cache.set (glyph, x_negative ? -x : x);
-      ft_font->v_origin_y_cache.set (glyph, y_negative ? -y : y);
+      ft_font->v_origin_x_cache.set (glyph, x_negative ? 0u - (unsigned) x : (unsigned) x);
+      ft_font->v_origin_y_cache.set (glyph, y_negative ? 0u - (unsigned) y : (unsigned) y);
     }
 
     *first_x = x;
