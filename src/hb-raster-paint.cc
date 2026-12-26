@@ -1307,9 +1307,22 @@ evaluate_color_line (const hb_color_stop_t *stops, unsigned len, float t,
   for (i = 0; i < len - 1; i++)
     if (t < stops[i + 1].offset)
       break;
+  if (unlikely (i >= len - 1))
+    return color_to_premul_pixel (stops[len - 1].color);
 
   float range = stops[i + 1].offset - stops[i].offset;
-  float k = range > 0.f ? (t - stops[i].offset) / range : 0.f;
+  float k;
+  if (likely (std::isfinite (range)))
+    k = range > 0.f ? (t - stops[i].offset) / range : 0.f;
+  else
+  {
+    double drange = (double) stops[i + 1].offset - (double) stops[i].offset;
+    k = drange > 0. ? (float) (((double) t - (double) stops[i].offset) / drange) : 0.f;
+  }
+  if (unlikely (!(k >= 0.f)))
+    k = 0.f;
+  else if (unlikely (k > 1.f))
+    k = 1.f;
 
   /* Interpolate in premultiplied [0,255] space */
   hb_color_t c0 = stops[i].color;
@@ -1438,7 +1451,7 @@ hb_raster_paint_linear_gradient (hb_paint_funcs_t *pfuncs HB_UNUSED,
   /* Inverse transform: pixel → glyph space */
   hb_transform_t<> t = c->current_effective_transform ();
   float det = t.xx * t.yy - t.xy * t.yx;
-  if (fabsf (det) < 1e-10f) return;
+  if (!(fabsf (det) >= 1e-10f)) return;
 
   {
     float inv_det = 1.f / det;
@@ -1452,7 +1465,7 @@ hb_raster_paint_linear_gradient (hb_paint_funcs_t *pfuncs HB_UNUSED,
     /* Gradient direction vector and denominator for projection */
     float dx = gx1 - gx0, dy = gy1 - gy0;
     float denom = dx * dx + dy * dy;
-    if (denom < 1e-10f) return;
+    if (!(denom >= 1e-10f)) return;
     float inv_denom = 1.f / denom;
 
     unsigned stride = surf->extents.stride;
@@ -1627,7 +1640,7 @@ hb_raster_paint_radial_gradient (hb_paint_funcs_t *pfuncs HB_UNUSED,
   /* Inverse transform */
   hb_transform_t<> t = c->current_effective_transform ();
   float det = t.xx * t.yy - t.xy * t.yx;
-  if (fabsf (det) < 1e-10f) return;
+  if (!(fabsf (det) >= 1e-10f)) return;
 
   {
     float inv_det = 1.f / det;
@@ -1854,7 +1867,7 @@ hb_raster_paint_sweep_gradient (hb_paint_funcs_t *pfuncs HB_UNUSED,
   /* Inverse transform */
   hb_transform_t<> t = c->current_effective_transform ();
   float det = t.xx * t.yy - t.xy * t.yx;
-  if (fabsf (det) < 1e-10f || fabsf (angle_range) < 1e-10f) return;
+  if (!(fabsf (det) >= 1e-10f) || !(fabsf (angle_range) >= 1e-10f)) return;
 
   {
     float inv_det = 1.f / det;

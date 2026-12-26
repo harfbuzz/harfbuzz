@@ -26,6 +26,7 @@
 
 #include <hb-features.h>
 #include <hb-ot.h>
+#include <math.h>
 
 #ifdef HB_HAS_FREETYPE
 #include <hb-ft.h>
@@ -1672,6 +1673,67 @@ test_hb_paint_normalize_color_line_hard_stops (void)
 #undef STRIPES
 }
 
+static void
+test_hb_paint_normalize_color_line_extreme_offsets (void)
+{
+  float min, max;
+
+  /* Wide finite offsets whose span (max - min) overflows float32 must
+   * still normalize cleanly into [0, 1] without producing NaN. */
+  {
+    hb_color_stop_t stops[3] = {
+      {  3e38f, FALSE, HB_COLOR (0, 0, 255, 255) },
+      { -3e38f, FALSE, HB_COLOR (255, 0, 0, 255) },
+      {  0.f,   FALSE, HB_COLOR (0, 255, 0, 255) },
+    };
+    hb_paint_normalize_color_line (stops, 3, &min, &max);
+    g_assert_cmpfloat (min, ==, -3e38f);
+    g_assert_cmpfloat (max, ==,  3e38f);
+    g_assert_true (isfinite (stops[0].offset));
+    g_assert_true (isfinite (stops[1].offset));
+    g_assert_true (isfinite (stops[2].offset));
+    g_assert_cmpfloat (stops[0].offset, ==, 0.f);
+    g_assert_cmpfloat_with_epsilon (stops[1].offset, 0.5f, 1e-6f);
+    g_assert_cmpfloat (stops[2].offset, ==, 1.f);
+    g_assert_cmpuint (hb_color_get_blue (stops[0].color), ==, 255);
+    g_assert_cmpuint (hb_color_get_green (stops[1].color), ==, 255);
+    g_assert_cmpuint (hb_color_get_red (stops[2].color), ==, 255);
+  }
+
+  /* Non-finite stop offsets (NaN or infinity) must not leave NaN or
+   * unsorted offsets in the normalized output. */
+  {
+    const float cases[][3] = {
+      { 0.f,      NAN,       1.f      },
+      { 1.f,      NAN,       0.f      },
+      { NAN,      NAN,       NAN      },
+      { -INFINITY, 0.f,      INFINITY },
+      { 0.f,      INFINITY,  1.f      },
+    };
+    for (unsigned c = 0; c < G_N_ELEMENTS (cases); c++)
+    {
+      hb_color_stop_t stops[3];
+      for (unsigned i = 0; i < 3; i++)
+      {
+	stops[i].offset = cases[c][i];
+	stops[i].is_foreground = FALSE;
+	stops[i].color = HB_COLOR (i, 0, 0, 255);
+      }
+      hb_paint_normalize_color_line (stops, 3, &min, &max);
+      g_assert_true (isfinite (min));
+      g_assert_true (isfinite (max));
+      for (unsigned i = 0; i < 3; i++)
+      {
+	g_assert_true (isfinite (stops[i].offset));
+	g_assert_cmpfloat (stops[i].offset, >=, 0.f);
+	g_assert_cmpfloat (stops[i].offset, <=, 1.f);
+	if (i)
+	  g_assert_cmpfloat (stops[i - 1].offset, <=, stops[i].offset);
+      }
+    }
+  }
+}
+
 
 typedef struct {
   hb_font_t *font;
@@ -1793,6 +1855,7 @@ main (int argc, char **argv)
   hb_test_add (test_hb_paint_sweep_gradient_tiles_alpha);
   hb_test_add (test_hb_paint_sweep_gradient_tiles_seam_color);
   hb_test_add (test_hb_paint_normalize_color_line_hard_stops);
+  hb_test_add (test_hb_paint_normalize_color_line_extreme_offsets);
 
   for (unsigned int i = 0; i < G_N_ELEMENTS (paint_tests); i++)
   {

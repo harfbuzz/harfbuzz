@@ -541,7 +541,7 @@ hb_color_stops_cut (hb_color_stop_t *stops, unsigned *len,
      * is, if that is at @to, as it is the one that says what the color
      * is up to there; and with the color at @to, if it is after it. */
     unsigned j = 1;
-    while (stops[j].offset < to)
+    while (j + 1 < count && stops[j].offset < to)
       j++;
     if (stops[j].offset > to)
     {
@@ -553,7 +553,7 @@ hb_color_stops_cut (hb_color_stop_t *stops, unsigned *len,
   }
 
   unsigned first = 0;
-  if (from > stops[0].offset)
+  if (count >= 2 && from > stops[0].offset)
   {
     /* The last stop that is not after @from starts it, likewise. */
     first = count - 2;
@@ -682,10 +682,19 @@ hb_color_lerp (hb_color_t c0, hb_color_t c1, float t)
 static inline void
 hb_color_stops_sort (hb_color_stop_t *stops, unsigned len)
 {
+  /* Total order on stop offsets, placing NaN after all numbers so
+   * sorting stays a strict weak ordering and NaN cannot hide unsorted
+   * stops behind the already-sorted fast path. */
+  auto less = [] (float a, float b) -> bool {
+    if (unlikely (std::isnan (a))) return false;
+    if (unlikely (std::isnan (b))) return true;
+    return a < b;
+  };
+
   /* Color lines usually come sorted. */
   bool sorted = true;
   for (unsigned i = 1; i < len && sorted; i++)
-    sorted = !(stops[i].offset < stops[i - 1].offset);
+    sorted = !less (stops[i].offset, stops[i - 1].offset);
   if (sorted)
     return;
 
@@ -695,8 +704,8 @@ hb_color_stops_sort (hb_color_stop_t *stops, unsigned len)
   {
     /* Out of memory: sorted with hard stops at risk beats unsorted. */
     hb_array_t<hb_color_stop_t> (stops, len)
-      .qsort ([] (const hb_color_stop_t &a, const hb_color_stop_t &b) {
-	return (a.offset > b.offset) - (a.offset < b.offset);
+      .qsort ([less] (const hb_color_stop_t &a, const hb_color_stop_t &b) {
+	return (int) less (b.offset, a.offset) - (int) less (a.offset, b.offset);
       });
     return;
   }
@@ -709,7 +718,7 @@ hb_color_stops_sort (hb_color_stop_t *stops, unsigned len)
       unsigned hi = hb_min (mid + width, len);
       unsigned i = lo, j = mid, k = lo;
       while (i < mid && j < hi)
-	to[k++] = from[j].offset < from[i].offset ? from[j++] : from[i++];
+	to[k++] = less (from[j].offset, from[i].offset) ? from[j++] : from[i++];
       while (i < mid)
 	to[k++] = from[i++];
       while (j < hi)
