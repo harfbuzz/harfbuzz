@@ -138,7 +138,9 @@ struct SBIXStrike
     return hb_blob_create_sub_blob (sbix_blob, glyph_offset, glyph_length);
   }
 
-  bool subset (hb_subset_context_t *c, unsigned int available_len) const
+  bool subset (hb_subset_context_t *c,
+	       unsigned int available_len,
+	       int64_t *copy_budget /* INOUT */) const
   {
     TRACE_SUBSET (this);
     unsigned int num_output_glyphs = c->plan->num_output_glyphs ();
@@ -168,6 +170,8 @@ struct SBIXStrike
       has_glyphs = true;
       unsigned int delta = imageOffsetsZ[old_gid + 1] - imageOffsetsZ[old_gid];
       unsigned int glyph_data_length = delta - SBIXGlyph::min_size;
+      if (unlikely (!hb_budget_spend (*copy_budget, delta)))
+	return_trace (false);
       if (!(this+imageOffsetsZ[old_gid]).copy (c->serializer, glyph_data_length))
 	return_trace (false);
       out->imageOffsetsZ[new_gid] = head;
@@ -383,12 +387,13 @@ struct sbix
   }
 
   bool
-  add_strike (hb_subset_context_t *c, unsigned i) const
+  add_strike (hb_subset_context_t *c, unsigned i, int64_t *copy_budget /* INOUT */) const
   {
     if (strikes[i].is_null () || c->source_blob->length < (unsigned) strikes[i])
       return false;
 
-    return (this+strikes[i]).subset (c, c->source_blob->length - (unsigned) strikes[i]);
+    return (this+strikes[i]).subset (c, c->source_blob->length - (unsigned) strikes[i],
+				     copy_budget);
   }
 
   bool serialize_strike_offsets (hb_subset_context_t *c) const
@@ -400,6 +405,10 @@ struct sbix
 
     hb_vector_t<Offset32To<SBIXStrike>*> new_strikes;
     hb_vector_t<hb_serialize_context_t::objidx_t> objidxs;
+    /* Strikes, and glyphs within a strike, may overlap or repeat, so checking
+     * each against the table length does not bound the sum copied.  Once this
+     * runs out, the remaining strikes are dropped. */
+    int64_t copy_budget = (int64_t) c->source_blob->length * HB_SUBSET_SBIX_MAX_COPY_FACTOR;
     for (int i = strikes.len - 1; i >= 0; --i)
     {
       auto* o = out->serialize_append (c->serializer);
@@ -407,7 +416,7 @@ struct sbix
       *o = 0;
       auto snap = c->serializer->snapshot ();
       c->serializer->push ();
-      bool ret = add_strike (c, i);
+      bool ret = add_strike (c, i, &copy_budget);
       if (!ret)
       {
 	c->serializer->pop_discard ();
