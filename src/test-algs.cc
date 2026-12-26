@@ -116,6 +116,7 @@ template <typename T>
 static void
 test_array_length (const T &array)
 {
+  static_assert (hb_is_same (decltype (ARRAY_LENGTH (array)), size_t), "");
   static_assert (ARRAY_LENGTH (array) == 3, "");
   static_assert (ARRAY_LENGTH (array[0]) == 2, "");
 }

@@ -1268,13 +1268,14 @@ static inline unsigned int DIV_CEIL (const unsigned int a, unsigned int b)
 
 
 /* ARRAY_LENGTH (array) is a constant expression even for reference parameters,
- * and does not evaluate array. */
+ * and does not evaluate array. Return a value so forwarding references
+ * do not odr-use the integral_constant static data member. */
 template <typename Type> struct hb_array_length;
 template <typename Type, size_t n>
 struct hb_array_length<Type[n]> : std::integral_constant<size_t, n> {};
 
 #undef  ARRAY_LENGTH
-#define ARRAY_LENGTH(array) (hb_array_length<hb_remove_reference<decltype (array)>>::value)
+#define ARRAY_LENGTH(array) (size_t (hb_array_length<hb_remove_reference<decltype (array)>>::value))
 
 static inline void *
 hb_memcpy (void *__restrict dst, const void *__restrict src, size_t len)
