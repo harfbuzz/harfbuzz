@@ -29,3 +29,7 @@ https://github.com/google/fonts at 601944d2ee97e76d4c456dc3d790db358c0c6ec5
 --text=H --name-IDs+=13,14 --no-hinting --layout-features=
 --drop-tables+=GSUB,GPOS,GDEF,STAT,MVAR,HVAR,gasp.  Its one color glyph
 is painted from 860 clipped layers.
+
+NoVariationHVAR.ttf is test/subset/data/fonts/ImplicitHVAR.ttf with an
+explicit HVAR advance map [0, 0xFFFFFFFF, 2, 3, 4, 5]. A has no variation,
+while B and C still have nonzero deltas. The font has no gvar fallback.

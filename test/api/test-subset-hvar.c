@@ -172,6 +172,35 @@ test_subset_identity_HVAR_retaingids (void)
 }
 
 
+static void
+test_subset_HVAR_no_variations_index (void)
+{
+  hb_face_t *face = hb_test_open_font_file ("fonts/NoVariationHVAR.ttf");
+  hb_variation_t weight = { HB_TAG ('w','g','h','t'), 600.f };
+
+  for (unsigned instance = 0; instance < 2; instance++)
+  {
+    hb_subset_input_t *input = hb_subset_input_create_or_fail ();
+    hb_set_add_range (hb_subset_input_unicode_set (input), 'A', 'C');
+    if (instance)
+      g_assert_true (hb_subset_input_set_axis_range (input, face, weight.tag, 300.f, 600.f, 400.f));
+
+    hb_face_t *subset = hb_subset_test_create_subset (face, input);
+    hb_font_t *font = hb_font_create (subset);
+    hb_font_set_variations (font, &weight, 1);
+
+    /* A's NO_VARIATIONS_INDEX must not discard the deltas for B and C. */
+    g_assert_cmpint (hb_font_get_glyph_h_advance (font, 1), ==, 500);
+    g_assert_cmpint (hb_font_get_glyph_h_advance (font, 2), ==, 540);
+    g_assert_cmpint (hb_font_get_glyph_h_advance (font, 3), ==, 552);
+
+    hb_font_destroy (font);
+    hb_face_destroy (subset);
+  }
+  hb_face_destroy (face);
+}
+
+
 int
 main (int argc, char **argv)
 {
@@ -184,6 +213,7 @@ main (int argc, char **argv)
   hb_test_add (test_subset_identity_HVAR_noop);
   hb_test_add (test_subset_identity_HVAR);
   hb_test_add (test_subset_identity_HVAR_retaingids);
+  hb_test_add (test_subset_HVAR_no_variations_index);
 
   return hb_test_run ();
 }
