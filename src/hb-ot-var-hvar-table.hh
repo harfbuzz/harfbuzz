@@ -104,6 +104,8 @@ struct index_map_subset_plan_t
 
       hb_codepoint_t old_gid = _.second;
       unsigned int v = index_map ? index_map->map (old_gid): old_gid;
+      /* NO_VARIATIONS_INDEX references no row. Keep collecting later glyphs. */
+      if (v == HB_OT_LAYOUT_NO_VARIATIONS_INDEX) continue;
       unsigned int outer = v >> 16;
       unsigned int inner = v & 0xFFFF;
       outer_map.add (outer);
@@ -143,6 +145,13 @@ struct index_map_subset_plan_t
       if (unlikely (new_gid >= map_count)) break;
 
       uint32_t v = input_map? input_map->map (old_gid) : old_gid;
+      if (v == HB_OT_LAYOUT_NO_VARIATIONS_INDEX)
+      {
+        /* Preserve both halves of the 0xFFFFFFFF sentinel verbatim. */
+        outer_bit_count = inner_bit_count = 16;
+        output_map.arrayZ[new_gid] = v;
+        continue;
+      }
       unsigned outer = v >> 16;
       unsigned new_outer = outer_map[outer];
       unsigned bit_count = (new_outer == 0) ? 1 : hb_bit_storage (new_outer);
@@ -166,8 +175,8 @@ struct index_map_subset_plan_t
       if (unlikely (new_gid >= map_count)) break;
 
       uint32_t v = output_map.arrayZ[new_gid];
-      uint32_t *new_varidx;
-      if (!varidx_map.has (v, &new_varidx))
+      uint32_t *new_varidx = &v;
+      if (v != HB_OT_LAYOUT_NO_VARIATIONS_INDEX && !varidx_map.has (v, &new_varidx))
         return false;
 
       output_map.arrayZ[new_gid] = *new_varidx;
