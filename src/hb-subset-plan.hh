@@ -204,6 +204,7 @@ struct hb_subset_plan_t
 
   // whether we're doing avar2 partial instancing
   bool has_avar2;
+  hb::unique_ptr<hb_blob_t> promoted_avar;
 
   // see cff_budget ()
   mutable int64_t _cff_budget = 0;
@@ -228,6 +229,9 @@ struct hb_subset_plan_t
   {
     hb_blob_ptr_t<T> operator () (hb_subset_plan_t *plan)
     {
+      if (T::tableTag == HB_TAG ('a','v','a','r') && plan->promoted_avar)
+        return plan->promoted_avar.get ();
+
       if (hb_blob_t *blob = _hb_subset_get_face_table (plan->source, std::integral_constant<hb_tag_t, T::tableTag> {}, hb_prioritize))
 	return blob;
 
@@ -250,7 +254,7 @@ struct hb_subset_plan_t
     }
   };
 
-  // The source face or sanitized_table_cache owns the returned table.
+  // The source face, the plan, or sanitized_table_cache owns the table.
   template<typename T>
   auto source_table() HB_AUTO_RETURN (source_table_loader<T> {} (this))
 

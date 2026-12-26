@@ -75,7 +75,7 @@ check_same_coords (hb_face_t *orig_face, hb_face_t *inst_face,
   hb_ot_var_get_axis_infos (orig_face, 0, &orig_axis_count, orig_axes);
   hb_ot_var_get_axis_infos (inst_face, 0, &inst_axis_count, inst_axes);
 
-  g_assert_cmpuint (orig_len, ==, 6); /* not vacuous */
+  g_assert_cmpuint (orig_len, >, 0); /* not vacuous */
   g_assert_cmpuint (orig_len, ==, orig_axis_count);
   g_assert_cmpuint (inst_len, ==, inst_axis_count);
 
@@ -311,6 +311,44 @@ static float
 lerp (float lo, float hi, unsigned i, unsigned n)
 {
   return lo + (hi - lo) * i / (float) (n - 1);
+}
+
+/* Move the default to one end of the range. Both sources have two axes;
+ * Roboto has a nonlinear v1 map and the other font has no avar. */
+static void
+test_avar2_opt_in (void)
+{
+  static const struct
+  {
+    const char *file;
+    float min, max;
+  } cases[] = {
+    {"fonts/Roboto-Variable.abc.ttf", 500.f, 800.f},
+    {"fonts/glyf-default-instance-bounds.ttf", .5f, .75f},
+  };
+
+  for (unsigned i = 0; i < G_N_ELEMENTS (cases); i++)
+  {
+    hb_face_t *face = hb_test_open_font_file (cases[i].file);
+    hb_subset_input_t *input = create_input ();
+    float min = cases[i].min, max = cases[i].max;
+    g_assert_true (hb_subset_input_set_axis_range (input, face, WGHT, min, max, min));
+    hb_subset_input_set_flags (input, hb_subset_input_get_flags (input) | HB_SUBSET_FLAGS_USE_AVAR2);
+    hb_face_t *inst = instance_n (face, input, 2);
+
+    hb_ot_var_axis_info_t axis;
+    g_assert_true (hb_ot_var_find_axis_info (inst, WGHT, &axis));
+    g_assert_cmpfloat (axis.min_value, ==, min);
+    g_assert_cmpfloat (axis.default_value, ==, min);
+    g_assert_cmpfloat (axis.max_value, ==, max);
+    for (unsigned j = 0; j < 13; j++)
+    {
+      hb_variation_t vars[] = {{WGHT, lerp (min, max, j, 13)}};
+      check_same_coords (face, inst, vars, 1, 2);
+    }
+    hb_face_destroy (inst);
+    hb_face_destroy (face);
+  }
 }
 
 /* Restrict wght without moving its default: the classic two-tent offset
@@ -930,6 +968,7 @@ main (int argc, char **argv)
 {
   hb_test_init (&argc, &argv);
 
+  hb_test_add (test_avar2_opt_in);
   hb_test_add (test_avar2_restrict_same_default);
   hb_test_add (test_avar2_restrict_moved_default);
   hb_test_add (test_avar2_restrict_moved_default_positive);

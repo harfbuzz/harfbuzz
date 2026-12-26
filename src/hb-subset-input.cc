@@ -1049,13 +1049,14 @@ hb_subset_input_to_string_or_fail (hb_subset_input_t *input)
     { HB_SUBSET_FLAGS_RETAIN_NUM_GLYPHS, "retain-num-glyphs" },
 #endif
     { HB_SUBSET_FLAGS_DOWNGRADE_CFF2, "downgrade-cff2" },
+    { HB_SUBSET_FLAGS_USE_AVAR2, "use-avar2" },
   };
 
 #ifdef HB_EXPERIMENTAL_API
-  static_assert (sizeof (flag_options) / sizeof (flag_options[0]) == 15,
+  static_assert (sizeof (flag_options) / sizeof (flag_options[0]) == 16,
                  "Check all flags in hb_subset_flags_t are handled here.");
 #else
-  static_assert (sizeof (flag_options) / sizeof (flag_options[0]) == 13,
+  static_assert (sizeof (flag_options) / sizeof (flag_options[0]) == 14,
                  "Check all flags in hb_subset_flags_t are handled here.");
 #endif
 

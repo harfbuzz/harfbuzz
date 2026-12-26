@@ -1,3 +1,13 @@
+Overview of changes leading to REPLACEME
+======================================
+- Add `hb-subset --use-avar2` to restrict axis ranges using `avar` version 2
+  even for fonts without that table. This avoids rounding variation deltas
+  and requires a renderer that supports `avar` version 2.
+
+- New API:
+  +HB_SUBSET_FLAGS_USE_AVAR2
+
+
 Overview of changes leading to 15.2.0
 Friday, November 20, 2026
 =====================================

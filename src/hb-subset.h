@@ -99,6 +99,11 @@ typedef struct hb_subset_plan_t hb_subset_plan_t;
  * @HB_SUBSET_FLAGS_CFF_IDENTITY_CHARSET: If set and subsetting a CID-keyed CFF
  * font, the output CFF charset will use sequential identity CIDs (CID = new
  * GID) rather than preserving the original CIDs. Since: 14.3.0
+ * @HB_SUBSET_FLAGS_USE_AVAR2: Use `avar` version 2 for partial instancing,
+ * even when the source has no `avar` table or uses version 1. Restricted
+ * axes keep their original variation coordinates, avoiding rounding of
+ * rebased deltas. The result requires an `avar` version 2 renderer.
+ * XSince: REPLACEME
  *
  * List of boolean properties that can be configured on the subset input.
  *
@@ -124,6 +129,7 @@ typedef enum { /*< flags >*/
 #endif
   HB_SUBSET_FLAGS_DOWNGRADE_CFF2          =  0x00004000u,
   HB_SUBSET_FLAGS_CFF_IDENTITY_CHARSET    =  0x00008000u,
+  HB_SUBSET_FLAGS_USE_AVAR2               =  0x00010000u,
 } hb_subset_flags_t;
 
 /**

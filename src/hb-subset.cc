@@ -460,6 +460,10 @@ hb_subset_plan_execute_or_fail (hb_subset_plan_t *plan)
     offset += num_tables;
   }
 
+  /* Partial instancing may introduce avar on a face that lacked it. */
+  if (plan->promoted_avar)
+    pending_subset_tags.add (HB_TAG ('a','v','a','r'));
+
   bool success = true;
 
   {

@@ -509,13 +509,17 @@ normalize_axes_location (hb_face_t *face, hb_subset_plan_t *plan)
     return true;
 
   hb_array_t<const OT::AxisRecord> axes = face->table.fvar->get_axes ();
+  bool all_axes_pinned = true;
   for (const auto &axis : axes)
   {
     hb_tag_t tag = axis.get_axis_tag ();
-    const Triple *range;
+    const Triple *range = nullptr;
+    if (plan->user_axes_location.has (tag, &range) && range->is_point ())
+      continue;
+    all_axes_pinned = false;
     float minimum, middle, maximum;
     axis.get_coordinates (minimum, middle, maximum);
-    if (plan->user_axes_location.has (tag, &range) && !range->is_point () &&
+    if (range &&
         range->minimum == minimum &&
         range->middle == middle &&
         range->maximum == maximum)
@@ -527,7 +531,25 @@ normalize_axes_location (hb_face_t *face, hb_subset_plan_t *plan)
   if (!plan->check_success (plan->normalized_coords.resize (axes.length)))
     return false;
 
-  bool has_avar = face->table.avar->has_data ();
+  const OT::avar *avar_table = face->table.avar;
+  plan->all_axes_pinned = all_axes_pinned;
+  if (!all_axes_pinned && (plan->flags & HB_SUBSET_FLAGS_USE_AVAR2))
+  {
+#ifdef HB_NO_AVAR2
+    return false;
+#else
+    if (plan->drop_tables.has (HB_OT_TAG_avar) || plan->no_subset_tables.has (HB_OT_TAG_avar))
+      return false;
+    if (!avar_table->has_v2_data ())
+    {
+      plan->promoted_avar = hb::unique_ptr<hb_blob_t> (avar_table->promote_to_v2 (axes.length));
+      if (unlikely (!plan->promoted_avar)) return false;
+      avar_table = plan->promoted_avar->as<OT::avar> ();
+    }
+#endif
+  }
+
+  bool has_avar = avar_table->has_data ();
   hb_vector_t<float> normalized_mins;
   hb_vector_t<float> normalized_defaults;
   hb_vector_t<float> normalized_maxs;
@@ -539,7 +561,6 @@ normalize_axes_location (hb_face_t *face, hb_subset_plan_t *plan)
       return false;
   }
 
-  bool axis_not_pinned = false;
   unsigned new_axis_idx = 0;
   unsigned last_idx = 0;
   for (const auto& _ : + hb_enumerate (axes))
@@ -552,7 +573,6 @@ normalize_axes_location (hb_face_t *face, hb_subset_plan_t *plan)
     if (!plan->user_axes_location.has (axis_tag) ||
         !plan->user_axes_location.get (axis_tag).is_point ())
     {
-      axis_not_pinned = true;
       plan->axes_index_map.set (i, new_axis_idx);
       plan->axis_tags.push (axis_tag);
       new_axis_idx++;
@@ -604,13 +624,11 @@ normalize_axes_location (hb_face_t *face, hb_subset_plan_t *plan)
       }
     }
   }
-  plan->all_axes_pinned = !axis_not_pinned;
 
   // TODO: use avar map_coords_16_16() when normalization is changed to 16.16
   // in fonttools
   if (has_avar)
   {
-    const OT::avar* avar_table = face->table.avar;
     unsigned coords_len = last_idx + 1;
 
     if (avar_table->has_v2_data () && !plan->all_axes_pinned)
