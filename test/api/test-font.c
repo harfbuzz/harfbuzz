@@ -26,6 +26,10 @@
 
 #include "hb-test.h"
 
+#include <fenv.h>
+#include <float.h>
+#include <math.h>
+
 #include <hb-ot.h>
 
 #ifdef HAVE_FREETYPE
@@ -956,6 +960,212 @@ test_synthetic_glyph_extents_overflow (void)
   hb_font_funcs_destroy (ffuncs);
 }
 
+static hb_bool_t
+_custom_glyph_extents_func (hb_font_t *font HB_UNUSED, void *font_data,
+			    hb_codepoint_t glyph HB_UNUSED,
+			    hb_glyph_extents_t *extents,
+			    void *user_data HB_UNUSED)
+{
+  *extents = *(const hb_glyph_extents_t *) font_data;
+  return TRUE;
+}
+
+static hb_bool_t
+_zero_y_contour_point_func (hb_font_t *font HB_UNUSED, void *font_data HB_UNUSED,
+			    hb_codepoint_t glyph HB_UNUSED,
+			    unsigned int point_index HB_UNUSED,
+			    hb_position_t *x, hb_position_t *y,
+			    void *user_data HB_UNUSED)
+{
+  *x = INT32_MAX - 1;
+  *y = 0;
+  return TRUE;
+}
+
+static void
+test_synthetic_slant_glyph_extents_saturates (void)
+{
+  hb_glyph_extents_t base = {0, 0, 0, 0};
+
+  hb_font_funcs_t *ffuncs = hb_font_funcs_create ();
+  hb_font_funcs_set_glyph_extents_func (ffuncs, _custom_glyph_extents_func, NULL, NULL);
+  hb_font_funcs_set_glyph_contour_point_func (ffuncs, _zero_y_contour_point_func, NULL, NULL);
+
+  hb_face_t *face = hb_face_create (hb_blob_get_empty (), 0);
+  hb_font_t *font = hb_font_create (face);
+  hb_font_set_funcs (font, ffuncs, &base, NULL);
+
+  const struct {
+    int x_scale, y_scale;
+    float slant;
+    hb_glyph_extents_t in;
+    hb_position_t expected_x_bearing;
+    hb_position_t expected_width;
+  } cases[] = {
+    /* Straddling baseline: both shifts fit in int64_t, but x2 - x1 overflows
+     * int64_t (UBSan signed-integer-overflow; wraps to INT32_MIN otherwise). */
+    {2048, 2048, 1e16f, {0, 800, 500, -1000}, INT32_MIN, INT32_MAX},
+    /* Shifts past int64_t range (UBSan float-cast-overflow). */
+    {2048, 2048, 1e20f, {0, 800, 500, -1000}, INT32_MIN, INT32_MAX},
+    /* Modest slant with an extreme x_scale/y_scale ratio past int64_t. */
+    {INT32_MAX, 1, 4.f, {0, INT32_MAX, 100, -INT32_MAX}, 0, INT32_MAX},
+    /* Both corners above baseline with float-overflowing shift: widening to
+     * double avoids inf - inf = NaN and preserves the positive span. */
+    {2048, 2048, 1e38f, {0, 800, 500, -600}, INT32_MAX, INT32_MAX},
+    /* Intermediate slant * x_scale overflows float while slant_xy stays finite. */
+    {INT32_MAX, INT32_MAX, 1e35f, {0, 800, 500, -600}, INT32_MAX, INT32_MAX},
+    /* Large Y coordinates differing by 1 round to the same float before
+     * multiplying; widening the integer coordinates to double preserves
+     * the shift span instead of dropping back to width 500. */
+    {2048, 2048, 1e16f, {0, INT32_MAX, 500, -1}, INT32_MAX, INT32_MAX},
+    {2048, 2048, 1.f, {0, INT32_MAX, 500, -1}, INT32_MAX - 1, 501},
+    /* Zero-height extents shift rigidly without cancellation loss. */
+    {2048, 2048, 1e16f, {0, 800, 500, 0}, INT32_MAX, 500},
+    {2048, 2048, 1e38f, {0, 800, 500, 0}, INT32_MAX, 500},
+    /* Negative x_scale flips the slant direction. */
+    {-2048, 2048, 1e20f, {100, 800, 500, -800}, INT32_MIN, INT32_MAX},
+    /* +/-INFINITY saturate along the limit direction without 0 * inf or
+     * inf - inf NaNs. */
+    {2048, 2048, INFINITY, {100, 800, 500, -1000}, INT32_MIN, INT32_MAX},
+    {2048, 2048, INFINITY, {100, 800, 500, -800}, 100, INT32_MAX},
+    {2048, 2048, INFINITY, {100, 800, 500, -600}, INT32_MAX, INT32_MAX},
+    {2048, 2048, INFINITY, {100, 800, 500, 0}, INT32_MAX, 500},
+    {2048, 2048, -INFINITY, {100, 800, 500, -800}, INT32_MIN, INT32_MAX},
+    {2048, 2048, -INFINITY, {100, 800, 500, 0}, INT32_MIN, 500},
+    /* Zero x_scale with INFINITY slant and NaN slant leave extents intact. */
+    {0, 2048, INFINITY, {100, 800, 500, -1000}, 100, 500},
+    {2048, 2048, NAN, {100, 800, 500, -1000}, 100, 500},
+  };
+
+  for (unsigned i = 0; i < G_N_ELEMENTS (cases); i++)
+  {
+    hb_glyph_extents_t ext;
+    base = cases[i].in;
+#ifdef FE_INVALID
+    feclearexcept (FE_INVALID);
+#endif
+    hb_font_set_scale (font, cases[i].x_scale, cases[i].y_scale);
+    hb_font_set_synthetic_slant (font, cases[i].slant);
+    g_assert_true (hb_font_get_glyph_extents (font, 1, &ext));
+#ifdef FE_INVALID
+    g_assert_cmpint (fetestexcept (FE_INVALID), ==, 0);
+#endif
+    g_assert_cmpint (ext.x_bearing, ==, cases[i].expected_x_bearing);
+    g_assert_cmpint (ext.width, ==, cases[i].expected_width);
+    g_assert_cmpint (ext.y_bearing, ==, cases[i].in.y_bearing);
+    g_assert_cmpint (ext.height, ==, cases[i].in.height);
+  }
+
+  /* Contour point at y == 0 must preserve full int32 x precision and avoid
+   * 0 * inf = NaN under finite, infinite, and NaN slants. */
+  hb_font_set_scale (font, 2048, 2048);
+  const float slants[] = {1.f, INFINITY, -INFINITY, NAN};
+  for (unsigned i = 0; i < G_N_ELEMENTS (slants); i++)
+  {
+    hb_position_t x = 0, y = 0;
+#ifdef FE_INVALID
+    feclearexcept (FE_INVALID);
+#endif
+    hb_font_set_synthetic_slant (font, slants[i]);
+    g_assert_true (hb_font_get_glyph_contour_point (font, 1, 0, &x, &y));
+#ifdef FE_INVALID
+    g_assert_cmpint (fetestexcept (FE_INVALID), ==, 0);
+#endif
+    g_assert_cmpint (x, ==, INT32_MAX - 1);
+    g_assert_cmpint (y, ==, 0);
+  }
+
+  /* Scaled subfont with infinite slant must get unslanted extents without
+   * composing an infinite shear against the parent scale transform. */
+  {
+    hb_glyph_extents_t sub_base = {100, 800, 500, -800};
+    hb_glyph_extents_t ext;
+    base = sub_base;
+    hb_font_set_scale (font, 2048, 2048);
+    hb_font_set_synthetic_slant (font, 0.f);
+
+    hb_font_t *subfont = hb_font_create_sub_font (font);
+    hb_font_set_scale (subfont, 1024, 1024);
+    hb_font_set_synthetic_slant (subfont, INFINITY);
+#ifdef FE_INVALID
+    feclearexcept (FE_INVALID);
+#endif
+    g_assert_true (hb_font_get_glyph_extents (subfont, 1, &ext));
+#ifdef FE_INVALID
+    g_assert_cmpint (fetestexcept (FE_INVALID), ==, 0);
+#endif
+    g_assert_cmpint (ext.x_bearing, ==, 50);
+    g_assert_cmpint (ext.y_bearing, ==, 400);
+    g_assert_cmpint (ext.width, ==, INT32_MAX);
+    g_assert_cmpint (ext.height, ==, -400);
+    hb_font_destroy (subfont);
+  }
+
+  hb_font_destroy (font);
+  hb_face_destroy (face);
+  hb_font_funcs_destroy (ffuncs);
+
+  /* Outline font with infinite slant must get unslanted extents before
+   * probing draw(), avoiding baseline 0 * inf in outline shear. */
+  {
+    hb_face_t *ot_face = hb_test_open_font_file ("fonts/NotoSans-Bold.ttf");
+    hb_font_t *ot_font = hb_font_create (ot_face);
+    hb_ot_font_set_funcs (ot_font);
+    hb_codepoint_t gid = 0;
+    g_assert_true (hb_font_get_nominal_glyph (ot_font, 0x0041, &gid));
+    hb_font_set_synthetic_slant (ot_font, INFINITY);
+
+    hb_glyph_extents_t ext;
+#ifdef FE_INVALID
+    feclearexcept (FE_INVALID);
+#endif
+    g_assert_true (hb_font_get_glyph_extents (ot_font, gid, &ext));
+#ifdef FE_INVALID
+    g_assert_cmpint (fetestexcept (FE_INVALID), ==, 0);
+#endif
+    g_assert_cmpint (ext.x_bearing, ==, 0);
+    g_assert_cmpint (ext.y_bearing, ==, 717);
+    g_assert_cmpint (ext.width, ==, INT32_MAX);
+    g_assert_cmpint (ext.height, ==, -717);
+
+    hb_font_destroy (ot_font);
+    hb_face_destroy (ot_face);
+  }
+}
+
+static void
+test_synthetic_slant_gpos_mark_position (void)
+{
+  /* Preserve the ordinary float slant_xy rounding used by GPOS
+   * position_finish_offsets() at half-unit boundaries. */
+  hb_face_t *face = hb_test_open_font_file ("fonts/NotoSans-Bold.ttf");
+  hb_font_t *font = hb_font_create (face);
+  hb_ot_font_set_funcs (font);
+  hb_font_set_scale (font, 896, 896);
+  hb_font_set_synthetic_slant (font, 0.18f);
+
+  hb_buffer_t *buffer = hb_buffer_create ();
+  const hb_codepoint_t cps[] = {0x0066, 0x0305};
+  hb_buffer_add_codepoints (buffer, cps, G_N_ELEMENTS (cps), 0, G_N_ELEMENTS (cps));
+  hb_buffer_guess_segment_properties (buffer);
+  const char *shapers[] = {"ot", NULL};
+  g_assert_true (hb_shape_full (font, buffer, NULL, 0, shapers));
+
+  unsigned int len = 0;
+  const hb_glyph_position_t *pos = hb_buffer_get_glyph_positions (buffer, &len);
+  g_assert_cmpuint (len, ==, 2);
+  g_assert_cmpint (pos[1].y_offset, ==, 125);
+#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD == 0
+  g_assert_cmpint (pos[1].x_offset, ==, -85);
+#else
+  g_assert_true (pos[1].x_offset == -85 || pos[1].x_offset == -84);
+#endif
+
+  hb_buffer_destroy (buffer);
+  hb_font_destroy (font);
+  hb_face_destroy (face);
+}
+
 static hb_position_t
 _near_max_advance_func (hb_font_t *font HB_UNUSED, void *font_data HB_UNUSED,
 			hb_codepoint_t glyph HB_UNUSED,
@@ -1864,6 +2074,8 @@ main (int argc, char **argv)
   hb_test_add (test_font_properties);
   hb_test_add (test_scaled_glyph_extents_round_outward);
   hb_test_add (test_synthetic_glyph_extents_overflow);
+  hb_test_add (test_synthetic_slant_glyph_extents_saturates);
+  hb_test_add (test_synthetic_slant_gpos_mark_position);
   hb_test_add (test_synthetic_bold_saturates);
   hb_test_add (test_synthetic_slant_saturates);
   hb_test_add (test_synthetic_slant_cancelling);
