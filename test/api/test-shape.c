@@ -793,6 +793,101 @@ test_shape_cursive_anchor_overflow (void)
   hb_face_destroy (face);
 }
 
+#ifndef HB_NO_BUFFER_MESSAGE
+static hb_bool_t
+skip_step (hb_buffer_t *buffer HB_UNUSED,
+	   hb_font_t   *font HB_UNUSED,
+	   const char  *message,
+	   void        *user_data)
+{
+  return strcmp (message, (const char *) user_data) != 0;
+}
+#endif
+
+static void
+test_shape_hangul_reused_buffer (void)
+{
+  /* The Hangul shaper used a variable of each glyph as an index, but only
+   * set it for jamo.  With other text it read past the end of an array if
+   * an earlier shaping of the buffer had left something there. */
+  static const char arabic[] = "\xD8\xA8\xD8\xA8\xD8\xA8\xD8\xA8";
+  const char *shaper_list[] = {"ot", NULL};
+  hb_face_t *face = hb_test_open_font_file ("fonts/Roboto-Regular.abc.ttf");
+  hb_font_t *font = hb_font_create (face);
+
+  for (unsigned skip = 0; skip < 2; skip++)
+  {
+    hb_buffer_t *buffer = hb_buffer_create ();
+    hb_buffer_add_utf8 (buffer, arabic, -1, 0, -1);
+    hb_buffer_guess_segment_properties (buffer);
+    g_assert_true (hb_shape_full (font, buffer, NULL, 0, shaper_list));
+
+    unsigned count;
+    hb_glyph_info_t *info = hb_buffer_get_glyph_infos (buffer, &count);
+    g_assert_cmpuint (count, ==, 4);
+    for (unsigned i = 0; i < count; i++)
+      info[i].codepoint = 'a';
+
+    hb_buffer_set_content_type (buffer, HB_BUFFER_CONTENT_TYPE_UNICODE);
+    hb_buffer_set_script (buffer, HB_SCRIPT_HANGUL);
+    hb_buffer_set_direction (buffer, HB_DIRECTION_LTR);
+#ifndef HB_NO_BUFFER_MESSAGE
+    /* A callback can skip the step that sets the jamo features, too. */
+    if (skip)
+      hb_buffer_set_message_func (buffer, skip_step, (void *) "start preprocess-text", NULL);
+#endif
+    g_assert_true (hb_shape_full (font, buffer, NULL, 0, shaper_list));
+
+    hb_codepoint_t a;
+    g_assert_true (hb_font_get_nominal_glyph (font, 'a', &a));
+    info = hb_buffer_get_glyph_infos (buffer, &count);
+    g_assert_cmpuint (count, ==, 4);
+    for (unsigned i = 0; i < count; i++)
+      g_assert_cmpuint (info[i].codepoint, ==, a);
+
+    hb_buffer_destroy (buffer);
+  }
+
+  hb_font_destroy (font);
+  hb_face_destroy (face);
+}
+
+#ifndef HB_NO_BUFFER_MESSAGE
+static void
+test_shape_myanmar_reused_buffer (void)
+{
+  /* Shaping a buffer that still had positions from before, with the step that
+   * would drop them skipped, failed an assertion when sorting a syllable. */
+  static const hb_codepoint_t text[] = {0x1000, 0x103C, 0x1031};
+  const char *shaper_list[] = {"ot", NULL};
+  hb_face_t *face = hb_test_open_font_file ("fonts/Roboto-Regular.abc.ttf");
+  hb_font_t *font = hb_font_create (face);
+  hb_buffer_t *buffer = hb_buffer_create ();
+
+  hb_buffer_add_utf8 (buffer, "abc", -1, 0, -1);
+  hb_buffer_guess_segment_properties (buffer);
+  g_assert_true (hb_shape_full (font, buffer, NULL, 0, shaper_list));
+  g_assert_true (hb_buffer_has_positions (buffer));
+
+  unsigned count;
+  hb_glyph_info_t *info = hb_buffer_get_glyph_infos (buffer, &count);
+  g_assert_cmpuint (count, ==, G_N_ELEMENTS (text));
+  for (unsigned i = 0; i < count; i++)
+    info[i].codepoint = text[i];
+
+  hb_buffer_set_content_type (buffer, HB_BUFFER_CONTENT_TYPE_UNICODE);
+  hb_buffer_set_script (buffer, HB_SCRIPT_MYANMAR);
+  hb_buffer_set_direction (buffer, HB_DIRECTION_LTR);
+  hb_buffer_set_message_func (buffer, skip_step, (void *) "start decompose", NULL);
+  g_assert_true (hb_shape_full (font, buffer, NULL, 0, shaper_list));
+  g_assert_true (hb_buffer_has_positions (buffer));
+
+  hb_buffer_destroy (buffer);
+  hb_font_destroy (font);
+  hb_face_destroy (face);
+}
+#endif
+
 int
 main (int argc, char **argv)
 {
@@ -818,6 +913,10 @@ main (int argc, char **argv)
   hb_test_add (test_shape_list);
 
   hb_test_add (test_shape_cursive_anchor_overflow);
+  hb_test_add (test_shape_hangul_reused_buffer);
+#ifndef HB_NO_BUFFER_MESSAGE
+  hb_test_add (test_shape_myanmar_reused_buffer);
+#endif
 
   return hb_test_run();
 }
