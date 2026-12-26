@@ -49,6 +49,45 @@ test_subset_cff2_noop (void)
 }
 
 static void
+test_subset_cff2_large_store (void)
+{
+  hb_face_t *face = hb_test_open_font_file ("fonts/cff2-large-store.otf");
+  hb_set_t *codepoints = hb_set_create ();
+  hb_set_add_range (codepoints, 65, 264);
+  hb_face_t *subset = hb_subset_test_create_subset (face, hb_subset_test_create_input (codepoints));
+  hb_set_destroy (codepoints);
+
+  hb_blob_t *cff2 = hb_face_reference_table (subset, HB_TAG ('C', 'F', 'F', '2'));
+  g_assert_cmpuint (hb_blob_get_length (cff2), >, 65535);
+  hb_blob_destroy (cff2);
+
+  /* The width of each glyph varies over a region of its own. */
+  hb_font_t *font = hb_font_create (face);
+  hb_font_t *subset_font = hb_font_create (subset);
+  for (unsigned i = 0; i < 3; i++)
+  {
+    hb_variation_t variation = {HB_TAG ('w', 'g', 'h', 't'), i * 0.5f};
+    hb_font_set_variations (font, &variation, 1);
+    hb_font_set_variations (subset_font, &variation, 1);
+    for (hb_codepoint_t u = 65; u <= 264; u++)
+    {
+      hb_codepoint_t glyph, subset_glyph;
+      hb_glyph_extents_t extents, subset_extents;
+      g_assert_true (hb_font_get_nominal_glyph (font, u, &glyph));
+      g_assert_true (hb_font_get_nominal_glyph (subset_font, u, &subset_glyph));
+      g_assert_true (hb_font_get_glyph_extents (font, glyph, &extents));
+      g_assert_true (hb_font_get_glyph_extents (subset_font, subset_glyph, &subset_extents));
+      g_assert_cmpint (extents.width, ==, subset_extents.width);
+    }
+  }
+  hb_font_destroy (subset_font);
+  hb_font_destroy (font);
+
+  hb_face_destroy (subset);
+  hb_face_destroy (face);
+}
+
+static void
 test_subset_cff2 (void)
 {
   hb_face_t *face_abc = hb_test_open_font_file ("fonts/AdobeVFPrototype.abc.otf");
@@ -677,6 +716,7 @@ main (int argc, char **argv)
 
   hb_test_add (test_subset_cff2_notdef_outline);
   hb_test_add (test_subset_cff2_noop);
+  hb_test_add (test_subset_cff2_large_store);
   hb_test_add (test_subset_cff2);
   hb_test_add (test_subset_cff2_strip_hints);
   hb_test_add (test_subset_cff2_desubr);
