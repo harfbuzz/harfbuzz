@@ -236,43 +236,28 @@ struct hb_font_t
   void synthetic_glyph_extents (hb_glyph_extents_t *extents)
   {
     /* Slant. */
-    if (slant_xy && !std::isnan (slant_xy))
+    if (slant_xy)
     {
-      /* x_bearing/width and y_bearing/height are each clamped to the full
-       * hb_position_t range independently by the extent producers, and a large
-       * slant or scale ratio can push the shifted corners past int64_t or
-       * float.  Accumulate in double and form width from the shift span so
-       * both bounds and their span saturate cleanly without cancellation,
-       * inf - inf, or 0 * inf. */
+      /* Preserve float rounding for ordinary slants.  Widen the products
+       * if rounding the coordinates or shifts would lose the span. */
       int64_t y1 = extents->y_bearing;
       int64_t y2 = (int64_t) extents->y_bearing + extents->height;
-
+      float fy1 = (float) y1, fy2 = (float) y2;
+      float f1 = fy1 * slant_xy;
+      float f2 = fy2 * slant_xy;
       double lo, span;
-      if (likely (std::isfinite (slant_xy)))
+      if (likely ((int64_t) fy1 == y1 && (int64_t) fy2 == y2 &&
+		  (y1 == y2 || f1 != f2)))
       {
-	float fy1 = (float) y1, fy2 = (float) y2;
-	float f1 = fy1 * slant_xy;
-	float f2 = fy2 * slant_xy;
-	if (likely (std::isfinite (f1) && std::isfinite (f2) &&
-		    (int64_t) fy1 == y1 && (int64_t) fy2 == y2 &&
-		    (y1 == y2 || f1 != f2)))
-	{
-	  lo = (double) floorf (hb_min (f1, f2));
-	  span = (double) ceilf (hb_max (f1, f2)) - lo;
-	}
-	else
-	{
-	  double d1 = (double) y1 * (double) slant_xy;
-	  double d2 = (double) y2 * (double) slant_xy;
-	  lo = floor (hb_min (d1, d2));
-	  span = ceil (hb_max (d1, d2)) - lo;
-	}
+	lo = (double) floorf (hb_min (f1, f2));
+	span = (double) ceilf (hb_max (f1, f2)) - lo;
       }
       else
       {
-	int64_t y_lo = slant_xy > 0.f ? hb_min (y1, y2) : hb_max (y1, y2);
-	lo = y_lo ? ((y_lo > 0) == (slant_xy > 0.f) ? HUGE_VAL : -HUGE_VAL) : 0.;
-	span = y1 != y2 ? HUGE_VAL : 0.;
+	double d1 = (double) y1 * (double) slant_xy;
+	double d2 = (double) y2 * (double) slant_xy;
+	lo = floor (hb_min (d1, d2));
+	span = ceil (hb_max (d1, d2)) - lo;
       }
 
       extents->x_bearing = hb_clamp_to<hb_position_t> ((double) extents->x_bearing + lo);
@@ -654,13 +639,6 @@ struct hb_font_t
 				    extents,
 				    !klass->user_data ? nullptr : klass->user_data->glyph_extents))
       return true;
-
-    if (unlikely (!std::isfinite (slant_xy)) &&
-	get_glyph_extents (glyph, extents, false))
-    {
-      synthetic_glyph_extents (extents);
-      return true;
-    }
 
     /* Try getting extents from paint(), then draw(), *then* get_extents()
      * and apply synthetic settings in the last case. */
@@ -1222,10 +1200,13 @@ struct hb_font_t
       slant_xy = 0.f;
     else
     {
-      float prod = slant * (float) x_scale;
-      slant_xy = std::isfinite (prod)
-	       ? slant * (float) x_scale / (float) y_scale
-	       : (float) ((double) slant * (double) x_scale / (double) y_scale);
+      /* A shear of 2^32 spans the entire hb_position_t range in one
+       * unit of y.  Bound the input too, allowing for the smallest
+       * nonzero scale ratio (2^-31), so the product cannot overflow. */
+      constexpr float limit = 1ULL << 32;
+      constexpr float input_limit = limit * (1U << 31);
+      float s = hb_clamp (slant, -input_limit, input_limit);
+      slant_xy = hb_clamp (s * (float) x_scale / (float) y_scale, -limit, limit);
     }
 
     data.fini ();
