@@ -27,6 +27,7 @@
 #include "hb-test.h"
 #include "hb-gpu.h"
 #include <hb-ot.h>
+#include <cfloat>
 #include <cmath>
 
 #define FONT_FILE      "fonts/Roboto-Regular.abc.ttf"
@@ -1284,6 +1285,214 @@ test_paint_gradient_overflow_transform (void)
   hb_gpu_paint_destroy (p);
 }
 
+struct custom_color_line_t
+{
+  const hb_color_stop_t *stops;
+  unsigned count;
+};
+
+static unsigned
+custom_color_stops (hb_color_line_t *cl HB_UNUSED, void *cl_data,
+		    unsigned start, unsigned *count,
+		    hb_color_stop_t *stops, void *user_data HB_UNUSED)
+{
+  const custom_color_line_t *src = (const custom_color_line_t *) cl_data;
+  if (count)
+  {
+    unsigned n = 0;
+    for (unsigned i = start; i < src->count && n < *count; i++)
+      stops[n++] = src->stops[i];
+    *count = n;
+  }
+  return src->count;
+}
+
+static void
+push_test_clip_triangle (hb_paint_funcs_t *pf, hb_gpu_paint_t *p)
+{
+  void *draw_data = nullptr;
+  hb_draw_funcs_t *df = hb_paint_push_clip_path_start (pf, p, &draw_data);
+  g_assert_nonnull (df);
+  hb_draw_state_t st = HB_DRAW_STATE_DEFAULT;
+  hb_draw_move_to (df, draw_data, &st, 0.f, 0.f);
+  hb_draw_line_to (df, draw_data, &st, 100.f, 0.f);
+  hb_draw_line_to (df, draw_data, &st, 100.f, 100.f);
+  hb_draw_close_path (df, draw_data, &st);
+  hb_paint_push_clip_path_end (pf, p);
+}
+
+static void
+test_paint_gradient_nan_stops (void)
+{
+  /* Color-stop offsets can reach append_color_stops() as NaN either
+   * directly from a custom color line or after hb_paint_normalize_color_line()
+   * overflows (mx - mn) to +inf on extreme finite offsets.  Without an
+   * explicit NaN guard, casting (off * 32767.f) to int16_t is
+   * float-cast-overflow UB. */
+  const float nan_f = (float) std::nan ("");
+
+  hb_gpu_paint_t *p = hb_gpu_paint_create_or_fail ();
+  g_assert_nonnull (p);
+  hb_gpu_paint_set_scale (p, 1000, 1000);
+  hb_paint_funcs_t *pf = hb_gpu_paint_get_funcs (p);
+
+  /* Single NaN stop: must encode its offset as 0. */
+  const hb_color_stop_t single_nan[1] = {
+    { nan_f, 0, HB_COLOR (255, 0, 0, 255) },
+  };
+  custom_color_line_t src = { single_nan, 1 };
+  hb_color_line_t cl = {};
+  cl.data = &src;
+  cl.get_color_stops = custom_color_stops;
+  cl.get_extend = repro_color_extend;
+
+  push_test_clip_triangle (pf, p);
+  hb_paint_linear_gradient (pf, p, &cl, 0.f, 0.f, 100.f, 0.f, 0.f, 100.f);
+  hb_paint_pop_clip (pf, p);
+
+  hb_blob_t *blob = hb_gpu_paint_encode (p, nullptr);
+  g_assert_nonnull (blob);
+  unsigned texel_count;
+  const hb_gpu_test_texel_t *texels = blob_as_texels (blob, &texel_count);
+  g_assert_cmpint (texels[1].r, ==, 1); /* num_ops */
+  g_assert_cmpint (texels[2].r, ==, 1); /* LAYER_GRADIENT */
+  unsigned grad_offset = ((uint16_t) texels[4].r << 16) | (uint16_t) texels[4].g;
+  g_assert_cmpuint (grad_offset + 4, <=, texel_count);
+  g_assert_cmpint (texels[grad_offset + 2].r, ==, 0); /* NaN offset -> 0 */
+  hb_blob_destroy (blob);
+
+  /* Radial and sweep with a NaN stop alongside a finite stop. */
+  const hb_color_stop_t mixed_nan[2] = {
+    { nan_f, 0, HB_COLOR (255, 0, 0, 255) },
+    { 1.f,   0, HB_COLOR (0, 0, 255, 255) },
+  };
+  src = { mixed_nan, 2 };
+  push_test_clip_triangle (pf, p);
+  hb_paint_radial_gradient (pf, p, &cl, 0.f, 0.f, 10.f, 50.f, 50.f, 60.f);
+  hb_paint_sweep_gradient (pf, p, &cl, 50.f, 50.f, 0.f, 1.f);
+  hb_paint_pop_clip (pf, p);
+  blob = hb_gpu_paint_encode (p, nullptr);
+  g_assert_nonnull (blob);
+  g_assert_cmpuint (hb_blob_get_length (blob), >, 0);
+  hb_blob_destroy (blob);
+
+  /* Extreme finite stops: (FLT_MAX - (-FLT_MAX)) overflows to +inf in
+   * hb_paint_normalize_color_line(), producing inf/inf == NaN. */
+  const hb_color_stop_t extreme_stops[2] = {
+    { -FLT_MAX, 0, HB_COLOR (255, 0, 0, 255) },
+    {  FLT_MAX, 0, HB_COLOR (0, 0, 255, 255) },
+  };
+  src = { extreme_stops, 2 };
+  push_test_clip_triangle (pf, p);
+  hb_paint_linear_gradient (pf, p, &cl, 0.f, 0.f, 100.f, 0.f, 0.f, 100.f);
+  hb_paint_radial_gradient (pf, p, &cl, 0.f, 0.f, 10.f, 50.f, 50.f, 60.f);
+  hb_paint_sweep_gradient (pf, p, &cl, 50.f, 50.f, 0.f, 1.f);
+  hb_paint_pop_clip (pf, p);
+  blob = hb_gpu_paint_encode (p, nullptr);
+  g_assert_nonnull (blob);
+  g_assert_cmpuint (hb_blob_get_length (blob), >, 0);
+  hb_blob_destroy (blob);
+
+  /* Single out-of-range finite stops stay clamped to [-32767, 32767]. */
+  const hb_color_stop_t low_stop[1] = { { -2.f, 0, HB_COLOR (255, 0, 0, 255) } };
+  src = { low_stop, 1 };
+  push_test_clip_triangle (pf, p);
+  hb_paint_linear_gradient (pf, p, &cl, 0.f, 0.f, 100.f, 0.f, 0.f, 100.f);
+  hb_paint_pop_clip (pf, p);
+  blob = hb_gpu_paint_encode (p, nullptr);
+  g_assert_nonnull (blob);
+  texels = blob_as_texels (blob, &texel_count);
+  grad_offset = ((uint16_t) texels[4].r << 16) | (uint16_t) texels[4].g;
+  g_assert_cmpint (texels[grad_offset + 2].r, ==, -32767);
+  hb_blob_destroy (blob);
+
+  const hb_color_stop_t high_stop[1] = { { 2.f, 0, HB_COLOR (0, 0, 255, 255) } };
+  src = { high_stop, 1 };
+  push_test_clip_triangle (pf, p);
+  hb_paint_linear_gradient (pf, p, &cl, 0.f, 0.f, 100.f, 0.f, 0.f, 100.f);
+  hb_paint_pop_clip (pf, p);
+  blob = hb_gpu_paint_encode (p, nullptr);
+  g_assert_nonnull (blob);
+  texels = blob_as_texels (blob, &texel_count);
+  grad_offset = ((uint16_t) texels[4].r << 16) | (uint16_t) texels[4].g;
+  g_assert_cmpint (texels[grad_offset + 2].r, ==, 32767);
+  hb_blob_destroy (blob);
+
+  hb_gpu_paint_destroy (p);
+}
+
+static void
+test_paint_sweep_gradient_nan_angles (void)
+{
+  /* Sweep angles can reach rad_to_q14_pi() as NaN from NaN inputs,
+   * inf - inf, or finite extreme angles whose span overflows to +inf
+   * and multiplies a zero stop minimum (0 * inf == NaN). */
+  const float nan_f = (float) std::nan ("");
+  const float pi_f = 3.14159265358979323846f;
+
+  hb_gpu_paint_t *p = hb_gpu_paint_create_or_fail ();
+  g_assert_nonnull (p);
+  hb_gpu_paint_set_scale (p, 1000, 1000);
+  hb_paint_funcs_t *pf = hb_gpu_paint_get_funcs (p);
+
+  hb_color_line_t cl = {};
+  cl.get_color_stops = repro_color_stops;
+  cl.get_extend = repro_color_extend;
+
+  /* Direct NaN start angle and finite end angle -> (0, 0) since a_span is NaN. */
+  push_test_clip_triangle (pf, p);
+  hb_paint_sweep_gradient (pf, p, &cl, 50.f, 50.f, nan_f, pi_f);
+  hb_paint_pop_clip (pf, p);
+  hb_blob_t *blob = hb_gpu_paint_encode (p, nullptr);
+  g_assert_nonnull (blob);
+  unsigned texel_count;
+  const hb_gpu_test_texel_t *texels = blob_as_texels (blob, &texel_count);
+  g_assert_cmpint (texels[1].r, ==, 1);
+  unsigned grad_offset = ((uint16_t) texels[4].r << 16) | (uint16_t) texels[4].g;
+  g_assert_cmpuint (grad_offset + 6, <=, texel_count);
+  g_assert_cmpint (texels[grad_offset].b, ==, 0);
+  g_assert_cmpint (texels[grad_offset].a, ==, 0);
+  hb_blob_destroy (blob);
+
+  /* NaN end angle, inf - inf, and finite extreme angles (-FLT_MAX, FLT_MAX). */
+  push_test_clip_triangle (pf, p);
+  hb_paint_sweep_gradient (pf, p, &cl, 50.f, 50.f, 0.f, nan_f);
+  hb_paint_sweep_gradient (pf, p, &cl, 50.f, 50.f, INFINITY, INFINITY);
+  hb_paint_sweep_gradient (pf, p, &cl, 50.f, 50.f, -INFINITY, -INFINITY);
+  hb_paint_sweep_gradient (pf, p, &cl, 50.f, 50.f, -FLT_MAX, FLT_MAX);
+  hb_paint_pop_clip (pf, p);
+  blob = hb_gpu_paint_encode (p, nullptr);
+  g_assert_nonnull (blob);
+  g_assert_cmpuint (hb_blob_get_length (blob), >, 0);
+  hb_blob_destroy (blob);
+
+  /* Finite and out-of-range clamping remain intact: [-3pi, 3pi] -> [-32768, 32767],
+   * [0, 1] -> [0, 5215] (away from a quantization boundary under excess precision). */
+  push_test_clip_triangle (pf, p);
+  hb_paint_sweep_gradient (pf, p, &cl, 50.f, 50.f, -3.f * pi_f, 3.f * pi_f);
+  hb_paint_pop_clip (pf, p);
+  blob = hb_gpu_paint_encode (p, nullptr);
+  g_assert_nonnull (blob);
+  texels = blob_as_texels (blob, &texel_count);
+  grad_offset = ((uint16_t) texels[4].r << 16) | (uint16_t) texels[4].g;
+  g_assert_cmpint (texels[grad_offset].b, ==, -32768);
+  g_assert_cmpint (texels[grad_offset].a, ==, 32767);
+  hb_blob_destroy (blob);
+
+  push_test_clip_triangle (pf, p);
+  hb_paint_sweep_gradient (pf, p, &cl, 50.f, 50.f, 0.f, 1.f);
+  hb_paint_pop_clip (pf, p);
+  blob = hb_gpu_paint_encode (p, nullptr);
+  g_assert_nonnull (blob);
+  texels = blob_as_texels (blob, &texel_count);
+  grad_offset = ((uint16_t) texels[4].r << 16) | (uint16_t) texels[4].g;
+  g_assert_cmpint (texels[grad_offset].b, ==, 0);
+  g_assert_cmpint (texels[grad_offset].a, ==, 5215);
+  hb_blob_destroy (blob);
+
+  hb_gpu_paint_destroy (p);
+}
+
 static void
 test_paint_empty_clip (void)
 {
@@ -1520,6 +1729,8 @@ main (int argc, char **argv)
   hb_test_add (test_paint_clip_rectangle_pop_balance);
   hb_test_add (test_paint_layers_under_shared_clip);
   hb_test_add (test_paint_gradient_overflow_transform);
+  hb_test_add (test_paint_gradient_nan_stops);
+  hb_test_add (test_paint_sweep_gradient_nan_angles);
   hb_test_add (test_paint_empty_clip);
 
   return hb_test_run ();

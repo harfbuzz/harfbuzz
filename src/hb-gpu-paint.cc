@@ -762,6 +762,7 @@ append_color_stops (hb_vector_t<int16_t> &grad_data,
     float off = stops[i].offset;
     if (off < -1.f) off = -1.f;
     else if (off > 1.f) off = 1.f;
+    else if (unlikely (std::isnan (off))) off = 0.f;
     p[0] = (int16_t) (off * 32767.f);
     p[1] = (int16_t) (stops[i].is_foreground ? 1 : 0);
     p[2] = 0;
@@ -1064,6 +1065,7 @@ hb_gpu_paint_emit_sweep (hb_gpu_paint_t  *c,
     float v = rad * (float) (1.0 / M_PI);  /* fraction of pi */
     if (v <= -2.f) return -32768;
     if (v >=  2.f) return  32767;
+    if (unlikely (std::isnan (v))) return 0;
     return (int16_t) (v * 16384.f);
   };
   /* center in rendered space; angles stay canonical. */
