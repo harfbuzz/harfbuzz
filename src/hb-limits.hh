@@ -201,6 +201,13 @@
 #define HB_SUBSET_CBDT_MAX_COPY_FACTOR 64
 #endif
 
+/* Likewise for the glyph data the sbix subsetter copies out of the source
+ * sbix table.  The serializer's size limit does not bound this: identical
+ * strikes are merged only after each has been copied. */
+#ifndef HB_SUBSET_SBIX_MAX_COPY_FACTOR
+#define HB_SUBSET_SBIX_MAX_COPY_FACTOR 64
+#endif
+
 /* Strikes of a CBLC table considered when choosing one for a glyph query;
  * later ones are ignored.  numSizes is a 32-bit field and every query walks
  * the strikes, while ppem is 8-bit and real fonts have a handful. */
