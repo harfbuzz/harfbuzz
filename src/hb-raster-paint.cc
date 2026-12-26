@@ -32,6 +32,15 @@
 
 #include <math.h>
 
+/* NEON paths are only correct on little-endian targets.
+ * _M_ARM64 (MSVC/Windows) is always little-endian.
+ * __aarch64__ (GCC/Clang) may be big-endian; guard with __BYTE_ORDER__. */
+#if defined(_M_ARM64) || (defined(__aarch64__) && defined(__BYTE_ORDER__) && \
+                          __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+#  define HB_RASTER_NEON 1
+#  include <arm_neon.h>
+#endif
+
 
 /*
  * Pixel helpers (paint-specific)
@@ -136,8 +145,18 @@ ensure_initialized (hb_raster_paint_t *c)
     {
       hb_raster_pixel_t *row =
 	(hb_raster_pixel_t *) (buf + (size_t) y * ext.stride);
+#if HB_RASTER_NEON
+      /* NEON: fill 4 pixels (16 bytes) per iteration using a constant vector. */
+      unsigned x = 0;
+      uint32x4_t bg_v = vdupq_n_u32 (bg);
+      for (; x + 4 <= ext.width; x += 4)
+	vst1q_u32 ((uint32_t *) (void *) (row + x), bg_v);
+      for (; x < ext.width; x++)
+	row[x] = hb_raster_pixel_t (bg);
+#else
       for (unsigned x = 0; x < ext.width; x++)
 	row[x] = hb_raster_pixel_t (bg);
+#endif
     }
     root->painted = {0, 0, ext.width, ext.height};
   }
@@ -912,12 +931,59 @@ hb_raster_paint_solid (hb_raster_paint_t *c,
   }
   else
   {
+#if HB_RASTER_NEON
+    /* NEON: SRC_OVER 4 BGRA32 pixels per iteration with a constant source.
+     * Formula: result = div255(dst * (255 - src_alpha)) + src
+     * div255(x) = (x + 255) >> 8  (same as scalar hb_raster_div255). */
+    uint8_t premul_sa = (uint8_t) (premul >> 24);
+    if (premul_sa == 255)
+    {
+      /* Fully opaque: plain fill. */
+      uint32x4_t src_v = vdupq_n_u32 (premul);
+      for (unsigned y = clip.min_y; y < clip.max_y; y++)
+      {
+	hb_raster_pixel_t *row = (hb_raster_pixel_t *) (surf->buffer.arrayZ + y * stride);
+	unsigned x = clip.min_x;
+	for (; x + 4 <= clip.max_x; x += 4)
+	  vst1q_u32 ((uint32_t *) (void *) (row + x), src_v);
+	for (; x < clip.max_x; x++)
+	  row[x] = hb_raster_pixel_t (premul);
+      }
+    }
+    else
+    {
+      /* Partially transparent: SRC_OVER per pixel, 4 at a time. */
+      uint8_t inv_sa = (uint8_t) (255u - premul_sa);
+      uint8x16_t src_v = vreinterpretq_u8_u32 (vdupq_n_u32 (premul));
+      uint8x8_t inv_sa_v8 = vdup_n_u8 (inv_sa);
+      uint16x8_t bias_v = vdupq_n_u16 (255u);
+      for (unsigned y = clip.min_y; y < clip.max_y; y++)
+      {
+	hb_raster_pixel_t *row = (hb_raster_pixel_t *) (surf->buffer.arrayZ + y * stride);
+	unsigned x = clip.min_x;
+	for (; x + 4 <= clip.max_x; x += 4)
+	{
+	  uint8x16_t dst_v = vld1q_u8 ((const uint8_t *) (const void *) (row + x));
+	  uint16x8_t lo = vmull_u8 (vget_low_u8 (dst_v), inv_sa_v8);
+	  uint16x8_t hi = vmull_u8 (vget_high_u8 (dst_v), inv_sa_v8);
+	  lo = vshrq_n_u16 (vaddq_u16 (lo, bias_v), 8);
+	  hi = vshrq_n_u16 (vaddq_u16 (hi, bias_v), 8);
+	  uint8x16_t scaled = vcombine_u8 (vqmovn_u16 (lo), vqmovn_u16 (hi));
+	  uint8x16_t result = vqaddq_u8 (scaled, src_v);
+	  vst1q_u8 ((uint8_t *) (void *) (row + x), result);
+	}
+	for (; x < clip.max_x; x++)
+	  row[x] = hb_raster_pixel_t (hb_raster_src_over (premul, (uint32_t) row[x]));
+      }
+    }
+#else
     for (unsigned y = clip.min_y; y < clip.max_y; y++)
     {
       hb_raster_pixel_t *row = (hb_raster_pixel_t *) (surf->buffer.arrayZ + y * stride);
       for (unsigned x = clip.min_x; x < clip.max_x; x++)
 	row[x] = hb_raster_pixel_t (hb_raster_src_over (premul, (uint32_t) row[x]));
     }
+#endif
   }
 }
 

@@ -30,6 +30,10 @@
 
 #include <math.h>
 
+#if defined(_M_ARM64) || defined(__aarch64__)
+#  include <arm_neon.h>
+#endif
+
 /**
  * SECTION:hb-raster
  * @title: hb-raster
@@ -684,6 +688,37 @@ hb_raster_image_t::deserialize_from_png (hb_blob_t *blob,
   {
     hb_raster_pixel_t *dst = (hb_raster_pixel_t *) (decoded.buffer.arrayZ + (size_t) ((unsigned) h - 1 - y) * decoded.extents.stride);
     const uint8_t *src = reader->rgba + (size_t) y * (size_t) rowbytes;
+#if defined(_M_ARM64) || defined(__aarch64__)
+    /* NEON: premultiply 8 RGBA pixels per iteration using vld4_u8/vst4_u8.
+     * div255(x) = (x + 255) >> 8  (same as hb_raster_div255). */
+    unsigned x = 0;
+    uint16x8_t bias_v = vdupq_n_u16 (255u);
+    for (; x + 8 <= (unsigned) w; x += 8)
+    {
+      uint8x8x4_t px = vld4_u8 (src + 4u * x); /* R, G, B, A each 8 lanes */
+      uint8x8_t a_v = px.val[3];
+      uint16x8_t ba = vshrq_n_u16 (vaddq_u16 (vmull_u8 (px.val[2], a_v), bias_v), 8);
+      uint16x8_t ga = vshrq_n_u16 (vaddq_u16 (vmull_u8 (px.val[1], a_v), bias_v), 8);
+      uint16x8_t ra = vshrq_n_u16 (vaddq_u16 (vmull_u8 (px.val[0], a_v), bias_v), 8);
+      uint8x8x4_t out;
+      out.val[0] = vqmovn_u16 (ba); /* B */
+      out.val[1] = vqmovn_u16 (ga); /* G */
+      out.val[2] = vqmovn_u16 (ra); /* R */
+      out.val[3] = a_v;             /* A */
+      vst4_u8 ((uint8_t *) (void *) (dst + x), out);
+    }
+    for (; x < (unsigned) w; x++)
+    {
+      uint8_t r = src[4 * x + 0];
+      uint8_t g = src[4 * x + 1];
+      uint8_t b = src[4 * x + 2];
+      uint8_t a = src[4 * x + 3];
+      dst[x] = hb_raster_pixel_t ((uint32_t) hb_raster_div255 (b * a)
+				    | ((uint32_t) hb_raster_div255 (g * a) << 8)
+				    | ((uint32_t) hb_raster_div255 (r * a) << 16)
+				    | ((uint32_t) a << 24));
+    }
+#else
     for (unsigned x = 0; x < (unsigned) w; x++)
     {
       uint8_t r = src[4 * x + 0];
@@ -695,6 +730,7 @@ hb_raster_image_t::deserialize_from_png (hb_blob_t *blob,
 				    | ((uint32_t) hb_raster_div255 (r * a) << 16)
 				    | ((uint32_t) a << 24));
     }
+#endif
   }
 
   hb_swap (buffer, decoded.buffer);
