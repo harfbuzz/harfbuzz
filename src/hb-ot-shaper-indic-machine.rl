@@ -80,6 +80,7 @@ export Ra    = 15;
 export CM    = 16;
 export Symbol= 17;
 export CS    = 18;
+export CM2   = 19; # Consonant medial that may follow CM: Gurmukhi Udaat.
 export SMPst = 57;
 
 
@@ -95,7 +96,7 @@ matra_group = z*.(M | sm? MPst).N?.H?;
 syllable_tail = (z?.sm.sm?.ZWNJ?)? (A | VD)*;
 halant_group = (z?.H.(ZWJ.N?)?);
 final_halant_group = halant_group | H.ZWNJ;
-medial_group = CM?;
+medial_group = CM? CM2?;
 halant_or_matra_group = (final_halant_group | matra_group*);
 
 complex_syllable_tail = (halant_group.cn)* medial_group halant_or_matra_group syllable_tail;
