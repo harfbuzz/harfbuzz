@@ -125,21 +125,31 @@ struct CFF2ItemVariationStore
     TRACE_SANITIZE (this);
     return_trace (c->check_struct (this) &&
 		  hb_barrier () &&
-		  c->check_range (&varStore, size) &&
+		  (!has_size () || c->check_range (&varStore, size)) &&
 		  varStore.sanitize (c));
   }
 
   bool serialize (hb_serialize_context_t *c, const CFF2ItemVariationStore *varStore)
   {
     TRACE_SERIALIZE (this);
-    unsigned int size_ = varStore->get_size ();
+    size_t size_ = varStore->get_size ();
     CFF2ItemVariationStore *dest = c->allocate_size<CFF2ItemVariationStore> (size_);
     if (unlikely (!dest)) return_trace (false);
     hb_memcpy (dest, varStore, size_);
     return_trace (true);
   }
 
-  size_t get_size () const { return HBUINT16::static_size + size; }
+  /* OFF 2026 5.3.3.11.2 permits larger stores with length=65535. */
+  bool has_size () const
+  {
+#ifdef HB_NO_VAR
+    return true;
+#endif
+    return size != 0xFFFFu;
+  }
+
+  size_t get_size () const
+  { return HBUINT16::static_size + (has_size () ? size : varStore.get_total_size ()); }
 
   HBUINT16	size;
   ItemVariationStore  varStore;

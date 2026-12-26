@@ -3955,6 +3955,18 @@ struct ItemVariationStore
      return this+regions;
   }
 
+  /* The size with all subtables, whereas get_size () ends with their offsets. */
+  size_t get_total_size () const
+  {
+    size_t end = get_size ();
+    if (!regions.is_null ())
+      end = hb_max (end, hb_unsigned_add_saturate (regions, (this+regions).get_size ()));
+    for (const auto &offset : dataSets)
+      if (!offset.is_null ())
+	end = hb_max (end, hb_unsigned_add_saturate (offset, (this+offset).get_size ()));
+    return end;
+  }
+
   protected:
   HBUINT16				format;
   Offset32To<VarRegionList>		regions;
