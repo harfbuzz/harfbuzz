@@ -690,6 +690,36 @@ struct gvar_GVAR
       table = hb_sanitize_context_t ().reference_table<gvar_GVAR> (face, T::tableTag);
       /* If sanitize failed, set glyphCount to 0. */
       glyphCount = table->version.to_int () ? face->get_num_glyphs () : 0;
+
+      /* Most shared tuples peak at one or two axes only.  Record those, so
+       * that calculate_scalar() does not have to look for them among all
+       * the axes.  The scalar cache makes up for that when glyphs are loaded
+       * at the coords of the font, but not when they are loaded at other
+       * coords, like the components of VARC glyphs, each at its own. */
+      unsigned axis_count = table->axisCount;
+      unsigned count = hb_min ((unsigned) table->sharedTupleCount,
+			       +TupleVariationHeader::max_shared_tuple_count);
+      const F2DOT14 *tuple = (table+table->sharedTuples).arrayZ;
+      if (unlikely (!shared_tuple_peaks.resize_exact (count))) count = 0;
+      for (unsigned i = 0; i < count; i++, tuple += axis_count)
+      {
+	hb_tuple_peaks_t peaks = {{0, 0}, {0, 0}};
+	unsigned n = 0;
+	for (unsigned j = 0; j < axis_count; j++)
+	{
+	  int peak = tuple[j].to_int ();
+	  if (!peak) continue;
+	  if (n == 2)
+	  {
+	    peaks.peak[0] = 0;
+	    break;
+	  }
+	  peaks.axis[n] = j;
+	  peaks.peak[n] = peak;
+	  n++;
+	}
+	shared_tuple_peaks.arrayZ[i] = peaks;
+      }
     }
     ~accelerator_t () { table.destroy (); }
 
@@ -861,7 +891,8 @@ struct gvar_GVAR
 	  return false;
 
 	float scalar = iterator.current_tuple->calculate_scalar (coords, num_coords, shared_tuples,
-								 scalar_cache);
+								 scalar_cache,
+								 &shared_tuple_peaks);
 
 	if (scalar == 0.f) continue;
 
@@ -1089,6 +1120,7 @@ struct gvar_GVAR
     private:
     hb_blob_ptr_t<gvar_GVAR> table;
     unsigned glyphCount;
+    hb_vector_t<hb_tuple_peaks_t> shared_tuple_peaks;
   };
 
   protected:
