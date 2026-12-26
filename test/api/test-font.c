@@ -982,6 +982,33 @@ _zero_y_contour_point_func (hb_font_t *font HB_UNUSED, void *font_data HB_UNUSED
   return TRUE;
 }
 
+/* For glyphs with a base at (0, 0), both an infinite shear and a finite
+ * shear that overflows float at the top must preserve the vertical bounds. */
+static void
+_check_extreme_slant_extents (hb_font_t *font, hb_codepoint_t glyph, hb_position_t top)
+{
+  const float slants[] = {INFINITY, -INFINITY, 1e36f, -1e36f};
+  for (unsigned i = 0; i < G_N_ELEMENTS (slants); i++)
+  {
+    hb_glyph_extents_t ext;
+    hb_font_set_synthetic_slant (font, slants[i]);
+#if defined (FE_INVALID) || defined (FE_OVERFLOW)
+    feclearexcept (FE_ALL_EXCEPT);
+#endif
+    g_assert_true (hb_font_get_glyph_extents (font, glyph, &ext));
+#ifdef FE_INVALID
+    g_assert_cmpint (fetestexcept (FE_INVALID), ==, 0);
+#endif
+#ifdef FE_OVERFLOW
+    g_assert_cmpint (fetestexcept (FE_OVERFLOW), ==, 0);
+#endif
+    g_assert_cmpint (ext.x_bearing, ==, slants[i] > 0 ? 0 : INT32_MIN);
+    g_assert_cmpint (ext.y_bearing, ==, top);
+    g_assert_cmpint (ext.width, ==, INT32_MAX);
+    g_assert_cmpint (ext.height, ==, -top);
+  }
+}
+
 static void
 test_synthetic_slant_glyph_extents_saturates (void)
 {
@@ -1105,32 +1132,70 @@ test_synthetic_slant_glyph_extents_saturates (void)
   hb_face_destroy (face);
   hb_font_funcs_destroy (ffuncs);
 
-  /* Outline font with infinite slant must get unslanted extents before
-   * probing draw(), avoiding baseline 0 * inf in outline shear. */
+  /* Outline fonts must avoid 0 * inf and finite overflow in the shear. */
   {
     hb_face_t *ot_face = hb_test_open_font_file ("fonts/NotoSans-Bold.ttf");
     hb_font_t *ot_font = hb_font_create (ot_face);
     hb_ot_font_set_funcs (ot_font);
     hb_codepoint_t gid = 0;
     g_assert_true (hb_font_get_nominal_glyph (ot_font, 0x0041, &gid));
-    hb_font_set_synthetic_slant (ot_font, INFINITY);
-
-    hb_glyph_extents_t ext;
-#ifdef FE_INVALID
-    feclearexcept (FE_INVALID);
-#endif
-    g_assert_true (hb_font_get_glyph_extents (ot_font, gid, &ext));
-#ifdef FE_INVALID
-    g_assert_cmpint (fetestexcept (FE_INVALID), ==, 0);
-#endif
-    g_assert_cmpint (ext.x_bearing, ==, 0);
-    g_assert_cmpint (ext.y_bearing, ==, 717);
-    g_assert_cmpint (ext.width, ==, INT32_MAX);
-    g_assert_cmpint (ext.height, ==, -717);
-
+    _check_extreme_slant_extents (ot_font, gid, 717);
     hb_font_destroy (ot_font);
     hb_face_destroy (ot_face);
   }
+}
+
+static hb_bool_t
+_draw_triangle (hb_font_t *font HB_UNUSED, void *font_data HB_UNUSED,
+		hb_codepoint_t glyph HB_UNUSED,
+		hb_draw_funcs_t *draw_funcs, void *draw_data,
+		void *user_data HB_UNUSED)
+{
+  hb_draw_state_t st = HB_DRAW_STATE_DEFAULT;
+  hb_draw_move_to (draw_funcs, draw_data, &st, 0, 0);
+  hb_draw_line_to (draw_funcs, draw_data, &st, 500, 0);
+  hb_draw_line_to (draw_funcs, draw_data, &st, 250, 800);
+  hb_draw_close_path (draw_funcs, draw_data, &st);
+  return TRUE;
+}
+
+static hb_bool_t
+_paint_rectangle (hb_font_t *font HB_UNUSED, void *font_data HB_UNUSED,
+		  hb_codepoint_t glyph HB_UNUSED,
+		  hb_paint_funcs_t *paint_funcs, void *paint_data,
+		  unsigned int palette HB_UNUSED, hb_color_t foreground HB_UNUSED,
+		  void *user_data HB_UNUSED)
+{
+  hb_paint_push_clip_rectangle (paint_funcs, paint_data, 0, 0, 500, 800);
+  hb_paint_color (paint_funcs, paint_data, FALSE, HB_COLOR (0, 0, 0, 255));
+  hb_paint_pop_clip (paint_funcs, paint_data);
+  return TRUE;
+}
+
+static void
+test_synthetic_slant_fallback_extents (void)
+{
+  hb_font_t *font = hb_font_create (hb_face_get_empty ());
+  hb_font_funcs_t *ffuncs = hb_font_funcs_create ();
+  hb_font_funcs_set_draw_glyph_or_fail_func (ffuncs, _draw_triangle, NULL, NULL);
+  hb_font_set_funcs (font, ffuncs, NULL, NULL);
+  hb_font_funcs_destroy (ffuncs);
+
+  /* At ordinary slants the tip stays inside the base of the triangle.
+   * Shearing its bounding box instead would give a width of 700. */
+  hb_glyph_extents_t ext;
+  hb_font_set_synthetic_slant (font, 0.25f);
+  g_assert_true (hb_font_get_glyph_extents (font, 1, &ext));
+  g_assert_cmpint (ext.width, ==, 500);
+  _check_extreme_slant_extents (font, 1, 800);
+
+  ffuncs = hb_font_funcs_create ();
+  hb_font_funcs_set_paint_glyph_or_fail_func (ffuncs, _paint_rectangle, NULL, NULL);
+  hb_font_set_funcs (font, ffuncs, NULL, NULL);
+  hb_font_funcs_destroy (ffuncs);
+  _check_extreme_slant_extents (font, 1, 800);
+
+  hb_font_destroy (font);
 }
 
 static void
@@ -2075,6 +2140,7 @@ main (int argc, char **argv)
   hb_test_add (test_scaled_glyph_extents_round_outward);
   hb_test_add (test_synthetic_glyph_extents_overflow);
   hb_test_add (test_synthetic_slant_glyph_extents_saturates);
+  hb_test_add (test_synthetic_slant_fallback_extents);
   hb_test_add (test_synthetic_slant_gpos_mark_position);
   hb_test_add (test_synthetic_bold_saturates);
   hb_test_add (test_synthetic_slant_saturates);
