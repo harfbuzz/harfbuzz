@@ -715,6 +715,42 @@ struct avar
 #endif
   }
 
+  /* Give partial instancing an empty version 2 store. Keep any version 1
+   * segment maps, or supply identity maps if the face has no avar. */
+  hb_blob_t *promote_to_v2 (unsigned axis_count) const
+  {
+    if (has_data () && axisCount != axis_count)
+      return nullptr;
+
+    const SegmentMaps *map = &firstAxisSegmentMaps;
+    for (unsigned i = 0; i < axisCount; i++)
+      map = &StructAfter<SegmentMaps> (*map);
+    unsigned maps_size = has_data ()
+                       ? (const char *) map - (const char *) &firstAxisSegmentMaps
+                       : axis_count * (SegmentMaps::min_size + 3 * AxisValueMap::static_size);
+    unsigned length = min_size + maps_size + avarV2Tail::static_size;
+    auto *out = (avar *) hb_calloc (1, length);
+    if (unlikely (!out)) return nullptr;
+    out->version.major = 2;
+    out->axisCount = axis_count;
+    if (has_data ())
+      hb_memcpy (&out->firstAxisSegmentMaps, &firstAxisSegmentMaps, maps_size);
+    else
+    {
+      SegmentMaps *identity = &out->firstAxisSegmentMaps;
+      for (unsigned i = 0; i < axis_count; i++)
+      {
+        identity->len = 3;
+        identity->arrayZ[0].set_mapping (-1.f, -1.f);
+        identity->arrayZ[1].set_mapping (0.f, 0.f);
+        identity->arrayZ[2].set_mapping (1.f, 1.f);
+        identity = &StructAfter<SegmentMaps> (*identity);
+      }
+    }
+    return hb_blob_create_or_fail ((char *) out, length, HB_MEMORY_MODE_READONLY,
+                                   out, hb_free);
+  }
+
   /* An avar version 2 font is never downgraded to v1: even with a NULL
    * varStore offset (legal; maps like plain v1) the avar2 subsetting path
    * applies, with "no variation" semantics for rows that don't resolve —
