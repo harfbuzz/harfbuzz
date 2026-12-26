@@ -991,10 +991,11 @@ _check_extreme_slant_extents (hb_font_t *font, hb_codepoint_t glyph, hb_position
   for (unsigned i = 0; i < G_N_ELEMENTS (slants); i++)
   {
     hb_glyph_extents_t ext;
-    hb_font_set_synthetic_slant (font, slants[i]);
 #if defined (FE_INVALID) || defined (FE_OVERFLOW)
     feclearexcept (FE_ALL_EXCEPT);
 #endif
+    hb_font_set_synthetic_slant (font, slants[i]);
+    g_assert_cmpfloat (hb_font_get_synthetic_slant (font), ==, slants[i]);
     g_assert_true (hb_font_get_glyph_extents (font, glyph, &ext));
 #ifdef FE_INVALID
     g_assert_cmpint (fetestexcept (FE_INVALID), ==, 0);
@@ -1036,11 +1037,13 @@ test_synthetic_slant_glyph_extents_saturates (void)
     {2048, 2048, 1e20f, {0, 800, 500, -1000}, INT32_MIN, INT32_MAX},
     /* Modest slant with an extreme x_scale/y_scale ratio past int64_t. */
     {INT32_MAX, 1, 4.f, {0, INT32_MAX, 100, -INT32_MAX}, 0, INT32_MAX},
-    /* Both corners above baseline with float-overflowing shift: widening to
-     * double avoids inf - inf = NaN and preserves the positive span. */
+    /* Both corners above the baseline would overflow float without clamping. */
     {2048, 2048, 1e38f, {0, 800, 500, -600}, INT32_MAX, INT32_MAX},
-    /* Intermediate slant * x_scale overflows float while slant_xy stays finite. */
+    /* The intermediate slant * x_scale would overflow float. */
     {INT32_MAX, INT32_MAX, 1e35f, {0, 800, 500, -600}, INT32_MAX, INT32_MAX},
+    /* Even the smallest scale ratio must leave enough shear to move
+     * one unit of y across the full horizontal position range. */
+    {1, INT32_MIN, INFINITY, {INT32_MAX, 1, 1, -1}, INT32_MIN, INT32_MAX},
     /* Large Y coordinates differing by 1 round to the same float before
      * multiplying; widening the integer coordinates to double preserves
      * the shift span instead of dropping back to width 500. */
@@ -1102,8 +1105,8 @@ test_synthetic_slant_glyph_extents_saturates (void)
     g_assert_cmpint (y, ==, 0);
   }
 
-  /* Scaled subfont with infinite slant must get unslanted extents without
-   * composing an infinite shear against the parent scale transform. */
+  /* A scaled subfont must keep the shear finite when composing it
+   * with the parent scale transform. */
   {
     hb_glyph_extents_t sub_base = {100, 800, 500, -800};
     hb_glyph_extents_t ext;
