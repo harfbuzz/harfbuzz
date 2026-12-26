@@ -976,6 +976,72 @@ test_ft_min_scale (void)
   hb_face_destroy (face);
 }
 
+#ifndef HB_NO_VERTICAL
+/* Caching vertical advances (at positive y_scale) and vertical origins (at
+ * negative scale) negates values to store non-negative magnitudes in
+ * hb_cache_t.  A saturated INT_MIN metric must not overflow signed negation,
+ * and repeated queries must stay consistent. */
+static void
+test_ft_v_metrics_cache_int_min (void)
+{
+  /* Pure HarfBuzz scale path: v_advance saturates to INT_MIN when FT_Fixed
+   * is wider than 32 bits. */
+  {
+    hb_face_t *face = hb_test_open_font_file ("fonts/adwaita.ttf");
+    hb_font_t *font = hb_font_create (face);
+    hb_ft_font_set_funcs (font);
+
+    hb_font_set_scale (font, INT_MAX, INT_MAX);
+    hb_position_t adv1 = hb_font_get_glyph_v_advance (font, 1);
+    hb_position_t adv2 = hb_font_get_glyph_v_advance (font, 1);
+    g_assert_cmpint (adv1, ==, adv2);
+    if (sizeof (FT_Fixed) > 4)
+      g_assert_cmpint (adv1, ==, INT_MIN);
+
+    hb_font_destroy (font);
+    hb_face_destroy (face);
+  }
+
+#ifdef HAVE_FT_GET_TRANSFORM
+  /* Transform-scaled path: reaches INT_MIN for both v_origin components and
+   * v_advance even when FT_Fixed is 32 bits. */
+  {
+    FT_Face ft_face;
+    hb_font_t *font;
+    hb_codepoint_t gid = 0;
+    FT_Matrix mat = { 10000 * 65536, 0, 0, 10000 * 65536 };
+    hb_position_t ox1 = 0, oy1 = 0, ox2 = 0, oy2 = 0;
+
+    init_freetype ();
+
+    ft_face = get_ft_face ("fonts/Mplus1p-Regular.660E.ttf");
+    font = hb_ft_font_create_referenced (ft_face);
+    g_assert_true (hb_font_get_nominal_glyph (font, 0x660E, &gid));
+
+    hb_font_set_scale (font, -1000000, -1000000);
+    hb_ft_hb_font_changed (font);
+    FT_Set_Transform (ft_face, &mat, NULL);
+    g_assert_true (hb_font_get_glyph_v_origin (font, gid, &ox1, &oy1));
+    g_assert_cmpint (ox1, ==, INT_MIN);
+    g_assert_cmpint (oy1, ==, INT_MIN);
+    g_assert_true (hb_font_get_glyph_v_origin (font, gid, &ox2, &oy2));
+    g_assert_cmpint (ox2, ==, INT_MIN);
+    g_assert_cmpint (oy2, ==, INT_MIN);
+
+    hb_font_set_scale (font, -1000000, 1000000);
+    hb_ft_hb_font_changed (font);
+    FT_Set_Transform (ft_face, &mat, NULL);
+    g_assert_cmpint (hb_font_get_glyph_v_advance (font, gid), ==, INT_MIN);
+    g_assert_cmpint (hb_font_get_glyph_v_advance (font, gid), ==, INT_MIN);
+
+    hb_font_destroy (font);
+    FT_Done_Face (ft_face);
+    cleanup_freetype ();
+  }
+#endif
+}
+#endif
+
 int
 main (int argc, char **argv)
 {
@@ -983,6 +1049,9 @@ main (int argc, char **argv)
 
   hb_test_add (test_native_ft_basic);
   hb_test_add (test_ft_min_scale);
+#ifndef HB_NO_VERTICAL
+  hb_test_add (test_ft_v_metrics_cache_int_min);
+#endif
   hb_test_add (test_ft_paint_bitmap_multithreaded);
   hb_test_add (test_native_ft_set_funcs_preserves_load_flags);
   hb_test_add (test_native_ft_set_funcs_immutable);
