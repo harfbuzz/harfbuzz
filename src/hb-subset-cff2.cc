@@ -1232,7 +1232,7 @@ struct cff2_subset_plan
     axis_tags = &plan->axis_tags;
 
     /* Enable command capture for CFF2→CFF1 conversion (for specialization) */
-    capture_commands = pinned;
+    capture_commands = pinned && (plan->flags & HB_SUBSET_FLAGS_DOWNGRADE_CFF2);
 
  #ifdef HB_EXPERIMENTAL_API
     min_charstrings_off_size = (plan->flags & HB_SUBSET_FLAGS_IFTB_REQUIREMENTS) ? 4 : 0;
