@@ -225,9 +225,9 @@ test_subset_gvar_data_offset_overflow_rejected (void)
 
 #ifndef HB_NO_BEYOND_64K
 static hb_face_t *
-create_GVAR_face (const char *GVAR_data, unsigned GVAR_length)
+create_GVAR_face (const char *path, const char *GVAR_data, unsigned GVAR_length)
 {
-  hb_face_t *source = hb_test_open_font_file ("fonts/SourceSansVariable-Roman.abc.ttf");
+  hb_face_t *source = hb_test_open_font_file (path);
   hb_face_t *face = hb_face_builder_create ();
 
   unsigned count = hb_face_get_table_tags (source, 0, NULL, NULL);
@@ -236,6 +236,8 @@ create_GVAR_face (const char *GVAR_data, unsigned GVAR_length)
   g_assert_cmpuint (hb_face_get_table_tags (source, 0, &count, tags), ==, total);
   for (unsigned i = 0; i < count; i++)
   {
+    if (tags[i] == HB_TAG ('g','v','a','r'))
+      continue;
     hb_blob_t *blob = hb_face_reference_table (source, tags[i]);
     g_assert_true (hb_face_builder_add_table (face, tags[i], blob));
     hb_blob_destroy (blob);
@@ -265,7 +267,8 @@ test_subset_GVAR_header (void)
     0, 0, 0, 31,                /* glyphVariationDataArrayOffset */
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, /* glyphVariationDataOffsets */
   };
-  hb_face_t *face = create_GVAR_face (GVAR_data, sizeof (GVAR_data));
+  hb_face_t *face = create_GVAR_face ("fonts/SourceSansVariable-Roman.abc.ttf",
+                                      GVAR_data, sizeof (GVAR_data));
 
   hb_set_t *codepoints = hb_set_create ();
   hb_set_add (codepoints, 'a');
@@ -287,10 +290,54 @@ test_subset_GVAR_header (void)
 }
 
 static void
+test_subset_GVAR_partial_instance (void)
+{
+  /* The two variations in glyf-default-instance-bounds.ttf, encoded as GVAR.
+   * At wght=1 the child widens by one unit and the composite shifts right
+   * by one unit. The second record starts after a padding byte. */
+  static const char data[] = {
+    0, 1, 0, 0,                /* version 1.0 */
+    0, 2, 0, 1,                /* two axes, one shared tuple */
+    0, 0, 0, 29,               /* sharedTuplesOffset */
+    0, 0, 3, 0, 0,             /* three glyphs, short offsets */
+    0, 0, 0, 33,               /* glyphVariationDataArrayOffset */
+    0, 0, 0, 0, 0, 8, 0, 15,   /* offsets in words */
+    0x40, 0, 0, 0,             /* shared peak (1, 0) */
+    (char) 0x80, 1, 0, 0, 9, 0, 5, 0, 0,  /* child */
+    0, (char) 0x80, 0, 1, (char) 0x84, (char) 0x86, 0,
+    (char) 0x80, 1, 0, 0, 9, 0, 4, 0, 0,  /* composite */
+    0, 0, 1, (char) 0x83, (char) 0x84,
+  };
+  hb_face_t *face = create_GVAR_face ("fonts/glyf-default-instance-bounds.ttf",
+                                      data, sizeof (data));
+  hb_subset_input_t *input = hb_subset_input_create_or_fail ();
+  hb_set_add (hb_subset_input_unicode_set (input), 'A');
+  g_assert_true (hb_subset_input_pin_axis_location (input, face, HB_TAG ('w','d','t','h'), 0));
+  hb_face_t *subset = hb_subset_or_fail (face, input);
+  g_assert_nonnull (subset);
+
+  hb_font_t *font = hb_font_create (subset);
+  hb_variation_t weight = {HB_TAG ('w','g','h','t'), 1};
+  hb_font_set_variations (font, &weight, 1);
+  hb_codepoint_t glyph;
+  hb_glyph_extents_t extents;
+  g_assert_true (hb_font_get_nominal_glyph (font, 'A', &glyph));
+  g_assert_true (hb_font_get_glyph_extents (font, glyph, &extents));
+  g_assert_cmpint (extents.x_bearing, ==, 1);
+  g_assert_cmpint (extents.width, ==, 11);
+
+  hb_font_destroy (font);
+  hb_face_destroy (subset);
+  hb_subset_input_destroy (input);
+  hb_face_destroy (face);
+}
+
+static void
 test_subset_GVAR_all_axes_pinned (void)
 {
   static const char GVAR_data[] = "\0";
-  hb_face_t *face = create_GVAR_face (GVAR_data, sizeof (GVAR_data));
+  hb_face_t *face = create_GVAR_face ("fonts/SourceSansVariable-Roman.abc.ttf",
+                                      GVAR_data, sizeof (GVAR_data));
 
   hb_subset_input_t *input = hb_subset_input_create_or_fail ();
   g_assert_true (hb_subset_input_pin_all_axes_to_default (input, face));
@@ -473,6 +520,7 @@ main (int argc, char **argv)
   hb_test_add (test_subset_gvar_invalid_glyf_format);
 #ifndef HB_NO_BEYOND_64K
   hb_test_add (test_subset_GVAR_header);
+  hb_test_add (test_subset_GVAR_partial_instance);
   hb_test_add (test_subset_GVAR_all_axes_pinned);
 #endif
 

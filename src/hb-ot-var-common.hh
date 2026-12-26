@@ -1440,9 +1440,8 @@ struct TupleVariationData
       if (!compile_all_point_sets ())
         return false;
 
-      /* total compiled byte size as TupleVariationData format, initialized to its
-       * min_size: 4 */
-      compiled_byte_size += 4;
+      /* The tuple store header is four bytes in gvar and five in GVAR. */
+      compiled_byte_size += TupleVariationData::min_size;
 
       if (use_shared_points)
       {
