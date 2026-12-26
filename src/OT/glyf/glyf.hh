@@ -208,6 +208,7 @@ struct glyf_accelerator_t
     extended = false;
     short_offset = false;
     num_glyphs = 0;
+    num_locations = 0;
     loca_table = nullptr;
     glyf_table = nullptr;
 #ifndef HB_NO_VAR
@@ -251,8 +252,14 @@ struct glyf_accelerator_t
     vmtx = face->table.vmtx;
 #endif
 
-    num_glyphs = hb_max (1u, loca_table.get_length () / (short_offset ? 2 : 4)) - 1;
-    num_glyphs = hb_min (num_glyphs, face->get_num_glyphs ());
+    /* loca can cover fewer glyphs than the font has.  Those past its end
+     * have no outline, as if they had an entry of zero length. */
+    unsigned num_offsets = loca_table.get_length () / (short_offset ? 2 : 4);
+    if (num_offsets)
+    {
+      num_glyphs = face->get_num_glyphs ();
+      num_locations = hb_min (num_offsets - 1, num_glyphs);
+    }
   }
   ~glyf_accelerator_t ()
   {
@@ -575,7 +582,9 @@ struct glyf_accelerator_t
   const glyf_impl::Glyph
   glyph_for_gid (hb_codepoint_t gid, bool needs_padding_removal = false) const
   {
-    if (unlikely (gid >= num_glyphs)) return glyf_impl::Glyph ();
+    if (unlikely (gid >= num_locations))
+      return gid < num_glyphs ? glyf_impl::Glyph (hb_bytes_t (), gid, extended)
+			      : glyf_impl::Glyph ();
 
     unsigned int start_offset, end_offset;
 
@@ -679,6 +688,7 @@ struct glyf_accelerator_t
   bool extended;
   bool short_offset;
   unsigned int num_glyphs;
+  unsigned int num_locations; /* Glyphs that loca covers; at most num_glyphs. */
   hb_blob_ptr_t<loca> loca_table;
   hb_blob_ptr_t<glyf> glyf_table;
   mutable hb_atomic_t<hb_glyf_scratch_t *> cached_scratch;

@@ -223,6 +223,62 @@ test_subset_gvar_data_offset_overflow_rejected (void)
   hb_face_destroy (valid_face);
 }
 
+static void
+check_subset_same_glyphs (hb_face_t *face, hb_subset_input_t *input)
+{
+  hb_face_t *subset = hb_subset_or_fail (face, input);
+  g_assert_nonnull (subset);
+
+  hb_font_t *font = hb_font_create (face);
+  hb_font_t *subset_font = hb_font_create (subset);
+  hb_variation_t weight = {HB_TAG ('w','g','h','t'), 900};
+  hb_font_set_variations (font, &weight, 1);
+  hb_font_set_variations (subset_font, &weight, 1);
+  hb_draw_funcs_t *funcs = hb_draw_funcs_create ();
+
+  unsigned num_glyphs = hb_face_get_glyph_count (face);
+  g_assert_cmpuint (hb_face_get_glyph_count (subset), ==, num_glyphs);
+  for (hb_codepoint_t gid = 0; gid < num_glyphs; gid++)
+  {
+    hb_glyph_extents_t extents, subset_extents;
+    g_assert_true (hb_font_get_glyph_extents (font, gid, &extents));
+    g_assert_true (hb_font_get_glyph_extents (subset_font, gid, &subset_extents));
+    g_assert_cmpmem (&extents, sizeof (extents), &subset_extents, sizeof (subset_extents));
+    g_assert_cmpint (hb_font_get_glyph_h_advance (font, gid), ==,
+		     hb_font_get_glyph_h_advance (subset_font, gid));
+    g_assert_true (hb_font_draw_glyph_or_fail (font, gid, funcs, NULL));
+    g_assert_true (hb_font_draw_glyph_or_fail (subset_font, gid, funcs, NULL));
+  }
+
+  hb_draw_funcs_destroy (funcs);
+  hb_font_destroy (subset_font);
+  hb_font_destroy (font);
+  hb_face_destroy (subset);
+}
+
+static void
+check_early_end (const char *path)
+{
+  hb_face_t *face = hb_test_open_font_file (path);
+  hb_subset_input_t *input = hb_subset_input_create_or_fail ();
+  hb_subset_input_keep_everything (input);
+  check_subset_same_glyphs (face, input);
+
+  g_assert_true (hb_subset_input_pin_axis_location (input, face, HB_TAG ('w','g','h','t'), 900));
+  check_subset_same_glyphs (face, input);
+
+  hb_subset_input_destroy (input);
+  hb_face_destroy (face);
+}
+
+/* loca and gvar end before the last glyph, gvar first in one font and loca in the other. */
+static void
+test_subset_gvar_early_end (void)
+{
+  check_early_end ("../shape/data/in-house/fonts/5f6cf4550424e0eb847484752ca8b0893be406d2.ttf");
+  check_early_end ("../shape/data/in-house/fonts/58d965328aaa8abe80c117e8c5d4b84a5a62e2f5.ttf");
+}
+
 #ifndef HB_NO_BEYOND_64K
 static hb_face_t *
 create_GVAR_face (const char *path, const char *GVAR_data, unsigned GVAR_length)
@@ -349,6 +405,97 @@ test_subset_GVAR_all_axes_pinned (void)
   hb_blob_destroy (blob);
 
   hb_face_destroy (subset);
+  hb_subset_input_destroy (input);
+  hb_face_destroy (face);
+}
+
+static void
+test_subset_GVAR_early_end (void)
+{
+  check_early_end ("../shape/data/in-house/fonts/e784fb532806dbdad00e68aab2c89f3f581d1c47.ttf");
+  check_early_end ("../shape/data/in-house/fonts/878340a05d1adcc31c314a2ad736b1d1daa33dcd.ttf");
+}
+
+/* A font with 65537 glyphs.  The glyphCount of gvar is saturated, but it has offsets for
+ * all glyphs.  The last glyph is empty.  It has no advance, because hmtx is shorter, and
+ * gets one of 40 units at wght=900. */
+static hb_face_t *
+create_gvar_saturated_face (void)
+{
+  enum { NUM_GLYPHS = 65537, DATA_OFFSET = 20 + 2 * (NUM_GLYPHS + 1) + 2 };
+  static const char MAXP_data[] = {0, 0, 0x50, 0, 1, 0, 1};
+  static const char last_glyph[] = {
+    (char) 0x80, 1, 0, 8, 0, 5, 0, 0,  /* one tuple for all points, at the shared peak */
+    0, (char) 0x80, 0, 40, (char) 0x81, (char) 0x83,
+  };
+  static const hb_tag_t tags[] = {
+    HB_TAG ('h','e','a','d'), HB_TAG ('h','h','e','a'), HB_TAG ('h','m','t','x'),
+    HB_TAG ('f','v','a','r'), HB_TAG ('g','l','y','f'), HB_TAG ('l','o','c','a'),
+  };
+  hb_face_t *source = hb_test_open_font_file ("../shape/data/in-house/fonts/58d965328aaa8abe80c117e8c5d4b84a5a62e2f5.ttf");
+  hb_face_t *face = hb_face_builder_create ();
+  for (unsigned i = 0; i < G_N_ELEMENTS (tags); i++)
+  {
+    hb_blob_t *blob = hb_face_reference_table (source, tags[i]);
+    g_assert_true (hb_face_builder_add_table (face, tags[i], blob));
+    hb_blob_destroy (blob);
+  }
+  hb_face_destroy (source);
+
+  hb_blob_t *blob = hb_blob_create (MAXP_data, sizeof (MAXP_data), HB_MEMORY_MODE_READONLY, NULL, NULL);
+  g_assert_true (hb_face_builder_add_table (face, HB_TAG ('M','A','X','P'), blob));
+  hb_blob_destroy (blob);
+
+  unsigned length = DATA_OFFSET + sizeof (last_glyph);
+  char *gvar = g_malloc0 (length);
+  gvar[1] = 1;                                   /* version 1.0 */
+  gvar[5] = 1;                                   /* axisCount */
+  gvar[7] = 1;                                   /* sharedTupleCount */
+  gvar_put_u32 (gvar + 8, DATA_OFFSET - 2);      /* sharedTuplesOffset */
+  gvar_put_u16 (gvar + 12, 0xFFFF);              /* glyphCount */
+  gvar_put_u32 (gvar + 16, DATA_OFFSET);         /* glyphVariationDataArrayOffset */
+  gvar_put_u16 (gvar + 20 + 2 * NUM_GLYPHS, sizeof (last_glyph) / 2);
+  gvar_put_u16 (gvar + DATA_OFFSET - 2, 0x4000); /* the shared peak */
+  memcpy (gvar + DATA_OFFSET, last_glyph, sizeof (last_glyph));
+  blob = hb_blob_create (gvar, length, HB_MEMORY_MODE_WRITABLE, gvar, g_free);
+  g_assert_true (hb_face_builder_add_table (face, HB_TAG ('g','v','a','r'), blob));
+  hb_blob_destroy (blob);
+
+  return face;
+}
+
+static hb_position_t
+last_glyph_advance (hb_face_t *face, float wght)
+{
+  hb_font_t *font = hb_font_create (face);
+  hb_variation_t weight = {HB_TAG ('w','g','h','t'), wght};
+  hb_font_set_variations (font, &weight, 1);
+  hb_position_t advance = hb_font_get_glyph_h_advance (font, hb_face_get_glyph_count (face) - 1);
+  hb_font_destroy (font);
+  return advance;
+}
+
+static void
+test_subset_gvar_saturated_glyph_count (void)
+{
+  hb_face_t *face = create_gvar_saturated_face ();
+  g_assert_cmpuint (hb_face_get_glyph_count (face), ==, 65537);
+  g_assert_cmpint (last_glyph_advance (face, 400), ==, 0);
+  g_assert_cmpint (last_glyph_advance (face, 900), ==, 40);
+
+  hb_subset_input_t *input = hb_subset_input_create_or_fail ();
+  hb_subset_input_keep_everything (input);
+  hb_face_t *subset = hb_subset_or_fail (face, input);
+  g_assert_nonnull (subset);
+  g_assert_cmpint (last_glyph_advance (subset, 900), ==, 40);
+  hb_face_destroy (subset);
+
+  g_assert_true (hb_subset_input_set_axis_range (input, face, HB_TAG ('w','g','h','t'), 400, 650, 400));
+  subset = hb_subset_or_fail (face, input);
+  g_assert_nonnull (subset);
+  g_assert_cmpint (last_glyph_advance (subset, 650), ==, 20);
+  hb_face_destroy (subset);
+
   hb_subset_input_destroy (input);
   hb_face_destroy (face);
 }
@@ -518,10 +665,13 @@ main (int argc, char **argv)
   hb_test_add (test_subset_gvar_retaingids);
   hb_test_add (test_subset_gvar_shared_glyph_data);
   hb_test_add (test_subset_gvar_invalid_glyf_format);
+  hb_test_add (test_subset_gvar_early_end);
 #ifndef HB_NO_BEYOND_64K
   hb_test_add (test_subset_GVAR_header);
   hb_test_add (test_subset_GVAR_partial_instance);
   hb_test_add (test_subset_GVAR_all_axes_pinned);
+  hb_test_add (test_subset_GVAR_early_end);
+  hb_test_add (test_subset_gvar_saturated_glyph_count);
 #endif
 
   return hb_test_run ();

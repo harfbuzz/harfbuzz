@@ -18,3 +18,17 @@
 ../fonts/27b2c982e9b2f1c44b2ca0aa5cb5abc830d5181b.ttf;--variations=wght=0.5 --font-size=2000 --show-extents;U+0069,U+0078,U+0079,U+007A;[inner=0+2000<0,800,400,-800>|outer=1+2000<0,800,800,-1400>|double=2+2000<-400,900,1800,-1900>|shifted=3+2000<0,1000,800,-1600>]
 ../fonts/27b2c982e9b2f1c44b2ca0aa5cb5abc830d5181b.ttf;--variations=wght=1 --font-size=1000 --show-extents;U+0069,U+0078,U+0079,U+007A;[inner=0+1000<0,400,200,-400>|outer=1+1000<0,400,400,-700>|double=2+1000<-200,450,900,-950>|shifted=3+1000<0,500,400,-800>]
 ../fonts/27b2c982e9b2f1c44b2ca0aa5cb5abc830d5181b.ttf;--variations=wght=1 --font-size=2000 --show-extents;U+0069,U+0078,U+0079,U+007A;[inner=0+2000<0,800,400,-800>|outer=1+2000<0,800,800,-1400>|double=2+2000<-400,900,1800,-1900>|shifted=3+2000<0,1000,800,-1600>]
+
+# loca and gvar can end before the last glyph.  Here, gvar ends first.
+../fonts/e784fb532806dbdad00e68aab2c89f3f581d1c47.ttf;--font-funcs=ot --no-glyph-names --show-extents;U+0041,U+0042,U+0020;[1=0+600<50,700,500,-700>|5=1+700<50,700,600,-700>|6=2+300<0,0,0,0>]
+../fonts/e784fb532806dbdad00e68aab2c89f3f581d1c47.ttf;--font-funcs=ot --no-glyph-names --show-extents --variations=wght=900;U+0041,U+0042,U+0020;[1=0+650<50,780,550,-780>|5=1+700<50,700,600,-700>|6=2+300<0,0,0,0>]
+../fonts/e784fb532806dbdad00e68aab2c89f3f581d1c47.ttf;--font-funcs=ot --no-glyph-names --show-extents --variations=wght=900 --direction=t;U+0041,U+0042,U+0020;[1=0@-325,-890+0,-1000<50,780,550,-780>|5=1@-350,-850+0,-1000<50,700,600,-700>|6=2@-150,-500+0,-1000<0,0,0,0>]
+# Here, loca ends first, and gvar is too short for offsets of all glyphs.
+../fonts/878340a05d1adcc31c314a2ad736b1d1daa33dcd.ttf;--font-funcs=ot --no-glyph-names --show-extents --variations=wght=900;U+0041,U+0020,U+2003;[1=0+650<50,780,550,-780>|2=1+340<0,0,0,0>|3=2+1000<0,0,0,0>]
+../fonts/878340a05d1adcc31c314a2ad736b1d1daa33dcd.ttf;--font-funcs=ot --no-glyph-names --show-extents --variations=wght=900 --direction=t;U+0041,U+0020,U+2003;[1=0@-325,-890+0,-1000<50,780,550,-780>|2=1@-170,-500+0,-1000<0,0,0,0>|3=2@-500,-500+0,-1000<0,0,0,0>]
+# The same fonts with 16-bit tables: maxp, hhea, hmtx, glyf, loca and gvar.
+../fonts/5f6cf4550424e0eb847484752ca8b0893be406d2.ttf;--font-funcs=ot --no-glyph-names --show-extents;U+0041,U+0042,U+0020;[1=0+600<50,700,500,-700>|5=1+700<50,700,600,-700>|6=2+300<0,0,0,0>]
+../fonts/5f6cf4550424e0eb847484752ca8b0893be406d2.ttf;--font-funcs=ot --no-glyph-names --show-extents --variations=wght=900;U+0041,U+0042,U+0020;[1=0+650<50,780,550,-780>|5=1+700<50,700,600,-700>|6=2+300<0,0,0,0>]
+../fonts/5f6cf4550424e0eb847484752ca8b0893be406d2.ttf;--font-funcs=ot --no-glyph-names --show-extents --variations=wght=900 --direction=t;U+0041,U+0042,U+0020;[1=0@-325,-890+0,-1000<50,780,550,-780>|5=1@-350,-850+0,-1000<50,700,600,-700>|6=2@-150,-500+0,-1000<0,0,0,0>]
+../fonts/58d965328aaa8abe80c117e8c5d4b84a5a62e2f5.ttf;--font-funcs=ot --no-glyph-names --show-extents --variations=wght=900;U+0041,U+0020,U+2003;[1=0+650<50,780,550,-780>|2=1+340<0,0,0,0>|3=2+1000<0,0,0,0>]
+../fonts/58d965328aaa8abe80c117e8c5d4b84a5a62e2f5.ttf;--font-funcs=ot --no-glyph-names --show-extents --variations=wght=900 --direction=t;U+0041,U+0020,U+2003;[1=0@-325,-890+0,-1000<50,780,550,-780>|2=1@-170,-500+0,-1000<0,0,0,0>|3=2@-500,-500+0,-1000<0,0,0,0>]
