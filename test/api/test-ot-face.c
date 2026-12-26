@@ -286,6 +286,90 @@ test_ot_font_v_origin_cache_invalidated_by_scale (void)
   hb_font_destroy (font);
   hb_face_destroy (face);
 }
+
+static void
+test_ot_font_v_origin_cache_int_min (void)
+{
+  /* Caching a negative-scale vertical origin negates it to store an unsigned
+   * magnitude in hb_cache_t.  A saturated INT_MIN origin must not overflow
+   * signed negation on any of the VORG, vmtx+glyf, or fallback paths, and
+   * repeated queries must return the same value. */
+  hb_position_t x = 0, y = 0;
+
+  /* VORG (non-variable and variable paths). */
+  {
+    static const char vorg_data[] = {
+      0, 1, 0, 0,		/* version 1.0 */
+      0x07, (char) 0xD0,	/* defaultVertOriginY = 2000 */
+      0, 0,			/* numVertOriginYMetrics = 0 */
+    };
+    static const char fvar_data[] = {
+      0, 1, 0, 0, 0, 16, 0, 2, 0, 1, 0, 20, 0, 0, 0, 8,
+      'w', 'g', 'h', 't', 0, 100, 0, 0, 1, (char) 0x90, 0, 0, 3, (char) 0x84, 0, 0, 0, 0, 1, 0,
+    };
+    hb_blob_t *vorg = hb_blob_create (vorg_data, sizeof (vorg_data),
+				      HB_MEMORY_MODE_READONLY, NULL, NULL);
+    hb_blob_t *fvar = hb_blob_create (fvar_data, sizeof (fvar_data),
+				      HB_MEMORY_MODE_READONLY, NULL, NULL);
+    hb_face_t *face = hb_face_builder_create ();
+    hb_face_builder_add_table (face, HB_TAG ('V', 'O', 'R', 'G'), vorg);
+    hb_face_builder_add_table (face, HB_TAG ('f', 'v', 'a', 'r'), fvar);
+    hb_face_set_upem (face, 1000);
+    hb_font_t *font = hb_font_create (face);
+
+    hb_font_set_scale (font, 1000, -INT_MAX);
+    g_assert_true (hb_font_get_glyph_v_origin (font, 0, &x, &y));
+    g_assert_cmpint (y, ==, G_MININT);
+    g_assert_true (hb_font_get_glyph_v_origin (font, 0, &x, &y));
+    g_assert_cmpint (y, ==, G_MININT);
+
+    int coords[1] = {16384};
+    hb_font_set_var_coords_normalized (font, coords, 1);
+    g_assert_true (hb_font_get_glyph_v_origin (font, 0, &x, &y));
+    g_assert_cmpint (y, ==, G_MININT);
+    g_assert_true (hb_font_get_glyph_v_origin (font, 0, &x, &y));
+    g_assert_cmpint (y, ==, G_MININT);
+
+    hb_font_destroy (font);
+    hb_face_destroy (face);
+    hb_blob_destroy (fvar);
+    hb_blob_destroy (vorg);
+  }
+
+  /* vmtx + glyf path. */
+  {
+    hb_face_t *face = hb_test_open_font_file ("fonts/Mplus1p-Regular.660E.ttf");
+    hb_face_set_upem (face, 500);
+    hb_font_t *font = hb_font_create (face);
+    hb_codepoint_t glyph = 0;
+    g_assert_true (hb_font_get_nominal_glyph (font, 0x660E, &glyph));
+
+    hb_font_set_scale (font, -INT_MAX, -INT_MAX);
+    g_assert_true (hb_font_get_glyph_v_origin (font, glyph, &x, &y));
+    g_assert_cmpint (y, ==, G_MININT);
+    g_assert_true (hb_font_get_glyph_v_origin (font, glyph, &x, &y));
+    g_assert_cmpint (y, ==, G_MININT);
+
+    hb_font_destroy (font);
+    hb_face_destroy (face);
+  }
+
+  /* Extents / ascender fallback path. */
+  {
+    hb_face_t *face = hb_test_open_font_file ("fonts/Roboto-Regular.abc.ttf");
+    hb_face_set_upem (face, 1000);
+    hb_font_t *font = hb_font_create (face);
+
+    hb_font_set_scale (font, -INT_MAX, -INT_MAX);
+    g_assert_true (hb_font_get_glyph_v_origin (font, 99999, &x, &y));
+    g_assert_cmpint (y, ==, G_MININT);
+    g_assert_true (hb_font_get_glyph_v_origin (font, 99999, &x, &y));
+    g_assert_cmpint (y, ==, G_MININT);
+
+    hb_font_destroy (font);
+    hb_face_destroy (face);
+  }
+}
 #endif
 
 int
@@ -298,6 +382,7 @@ main (int argc, char **argv)
 #ifndef HB_NO_VERTICAL
   hb_test_add (test_ot_font_v_origin_extents_overflow);
   hb_test_add (test_ot_font_v_origin_cache_invalidated_by_scale);
+  hb_test_add (test_ot_font_v_origin_cache_int_min);
 #endif
 
   return hb_test_run();
