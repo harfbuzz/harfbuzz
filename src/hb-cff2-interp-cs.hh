@@ -159,8 +159,18 @@ struct cff2_cs_interp_env_t : cs_interp_env_t<ELEM, CFF2Subrs>
 			!scalars->resize_exact (region_count)))
 	    SUPER::set_error ();
 	  else
+	  {
 	    varStore->varStore.get_region_scalars (get_ivs (), coords, num_coords,
 						   &(*scalars)[0], region_count);
+	    /* A blend takes a delta for each region from the argument stack,
+	     * so one with more regions than that fails. */
+	    static_assert (ARRAY_LENGTH (active_regions) == ARRAY_LENGTH (SUPER::argStack.arrayZ), "");
+	    active_region_count = 0;
+	    if (region_count <= ARRAY_LENGTH (active_regions))
+	      for (unsigned i = 0; i < region_count; i++)
+		if (scalars->arrayZ[i] != 0.f)
+		  active_regions[active_region_count++] = i;
+	  }
 	}
       }
       seen_blend = true;
@@ -196,9 +206,11 @@ struct cff2_cs_interp_env_t : cs_interp_env_t<ELEM, CFF2Subrs>
     {
       if (likely (scalars && scalars->length == deltas.length))
       {
-        unsigned count = scalars->length;
-	for (unsigned i = 0; i < count; i++)
+	for (unsigned j = 0; j < active_region_count; j++)
+	{
+	  unsigned i = active_regions[j];
 	  v += (double) scalars->arrayZ[i] * deltas.arrayZ[i].to_real ();
+	}
       }
     }
     return v;
@@ -220,6 +232,10 @@ struct cff2_cs_interp_env_t : cs_interp_env_t<ELEM, CFF2Subrs>
   unsigned int  ivs;
   unsigned int  orig_ivs;
   hb_vector_t<float>  *scalars = nullptr;
+  /* The regions with a non-zero scalar; a blend adds only their deltas.
+   * In a font with many axes, most scalars are zero at any location. */
+  unsigned short active_regions[513];
+  unsigned int  active_region_count = 0;
   hb_atomic_t<hb_vector_t<float> *> *cached_scalars_vector = nullptr;
   bool	  do_blend;
   bool	  seen_vsindex_ = false;

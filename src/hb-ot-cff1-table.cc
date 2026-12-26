@@ -368,6 +368,8 @@ static bool _get_bounds (const OT::cff1::accelerator_t *cff, hb_codepoint_t glyp
 
 struct cff1_cs_opset_extents_t : cff1_cs_opset_t<cff1_cs_opset_extents_t, cff1_extents_param_t, cff1_path_procs_extents_t>
 {
+  static constexpr bool batch_int_args = true;
+
   static void process_seac (cff1_cs_interp_env_t &env, cff1_extents_param_t& param)
   {
     unsigned int  n = env.argStack.get_count ();
@@ -509,6 +511,8 @@ static bool _get_path (const OT::cff1::accelerator_t *cff, hb_font_t *font, hb_c
 
 struct cff1_cs_opset_path_t : cff1_cs_opset_t<cff1_cs_opset_path_t, cff1_path_param_t, cff1_path_procs_path_t>
 {
+  static constexpr bool batch_int_args = true;
+
   static void process_seac (cff1_cs_interp_env_t &env, cff1_path_param_t& param)
   {
     /* End previous path */

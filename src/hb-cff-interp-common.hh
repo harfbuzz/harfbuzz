@@ -675,6 +675,49 @@ public:
       /* invalid unknown operator */
       env.clear_args ();
   }
+
+  /* Pushes the integers that come next in the string, at most max of them,
+   * and returns their number.  Stops before any other byte, and before the
+   * last two bytes, which process_op () checks as it reads. */
+  static unsigned process_int_args (interp_env_t<ARG>& env, unsigned max)
+  {
+    hb_ubytes_t str = env.str_ref;
+    const unsigned char *p = str.arrayZ;
+    const unsigned char *end = p + str.length;
+    auto &stack = env.argStack;
+    ARG *args = stack.arrayZ + stack.length;
+    unsigned count = hb_min (max, (unsigned) ARRAY_LENGTH (stack.arrayZ) - stack.length);
+    unsigned n = 0;
+    while (n < count && end - p >= 3)
+    {
+      op_code_t op = (op_code_t) *p;
+      if (is_one_byte_integer (op))
+      {
+	args[n++].set_int (parse_one_byte_integer (op));
+	p++;
+      }
+      else if (is_two_bytes_positive_integer (op))
+      {
+	args[n++].set_int (parse_two_bytes_positive_integer (op, p[1]));
+	p += 2;
+      }
+      else if (is_two_bytes_negative_integer (op))
+      {
+	args[n++].set_int (parse_two_bytes_negative_integer (op, p[1]));
+	p += 2;
+      }
+      else if (is_shortint (op))
+      {
+	args[n++].set_int (parse_shortint (p[1], p[2]));
+	p += 3;
+      }
+      else
+	break;
+    }
+    stack.length += n;
+    env.str_ref.inc (p - str.arrayZ);
+    return n;
+  }
 };
 
 template <typename ENV>

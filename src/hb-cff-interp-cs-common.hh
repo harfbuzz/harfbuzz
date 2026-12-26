@@ -246,6 +246,10 @@ struct path_procs_null_t
 template <typename ARG, typename OPSET, typename ENV, typename PARAM, typename PATH=path_procs_null_t<ENV, PARAM>>
 struct cs_opset_t : opset_t<ARG>
 {
+  /* Whether the interpreter may push a run of integers by itself, without
+   * a call of process_op () for each.  The subsetter records every one. */
+  static constexpr bool batch_int_args = false;
+
   static void process_op (op_code_t op, ENV &env, PARAM& param)
   {
     switch (op) {
@@ -902,6 +906,10 @@ struct cs_interpreter_t : interpreter_t<ENV>
     bool ret = true;
     if (likely (max_ops))
       for (;;) {
+	/* Most of a charstring is integers.  They count as operators, and
+	 * one is left for the operator that follows them. */
+	if (OPSET::batch_int_args)
+	  max_ops -= OPSET::process_int_args (SUPER::env, max_ops - 1);
 	OPSET::process_op (SUPER::env.fetch_op (), SUPER::env, param);
 	if (unlikely (SUPER::env.in_error () || !--max_ops))
 	{
