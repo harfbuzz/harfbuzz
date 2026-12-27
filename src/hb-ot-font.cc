@@ -685,7 +685,8 @@ hb_ot_get_glyph_v_origins (hb_font_t *font,
 	else
 	{
 	  origin = font->em_scalef_y (VORG.get_y_origin (*first_glyph));
-	  origin_cache->set (*first_glyph, font->y_scale < 0 ? -origin : origin);
+	  /* Negate in unsigned so a saturated INT32_MIN origin does not overflow. */
+	  origin_cache->set (*first_glyph, font->y_scale < 0 ? 0u - (unsigned) origin : (unsigned) origin);
 	}
 
 	*first_y = origin;
@@ -712,7 +713,7 @@ hb_ot_get_glyph_v_origins (hb_font_t *font,
 				      VVAR.get_vorg_delta_unscaled (*first_glyph,
 								    font->coords, font->num_coords,
 								    varStore_cache));
-	  origin_cache->set (*first_glyph, font->y_scale < 0 ? -origin : origin);
+	  origin_cache->set (*first_glyph, font->y_scale < 0 ? 0u - (unsigned) origin : (unsigned) origin);
 	}
 
 	*first_y = origin;
@@ -755,7 +756,7 @@ hb_ot_get_glyph_v_origins (hb_font_t *font,
       else
       {
 	origin = font->em_scalef_y (glyf.get_v_origin_with_var_unscaled (*first_glyph, font, *scratch, gvar_cache));
-	origin_cache->set (*first_glyph, font->y_scale < 0 ? -origin : origin);
+	origin_cache->set (*first_glyph, font->y_scale < 0 ? 0u - (unsigned) origin : (unsigned) origin);
       }
 
       *first_y = origin;
@@ -797,7 +798,7 @@ hb_ot_get_glyph_v_origins (hb_font_t *font,
 	else
 	  origin = font_extents.ascender;
 
-	origin_cache->set (*first_glyph, font->y_scale < 0 ? -origin : origin);
+	origin_cache->set (*first_glyph, font->y_scale < 0 ? 0u - (unsigned) origin : (unsigned) origin);
       }
 
       *first_y = origin;
