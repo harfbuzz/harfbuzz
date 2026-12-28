@@ -1830,12 +1830,13 @@ double solve_itp (func_t f,
   unsigned nmax = n0 + n1_2;
   double scaled_epsilon = epsilon * double (1llu << nmax);
   double _2_epsilon = 2.0 * epsilon;
+  const double target = 0.5 * (min_y + max_y);
   while (b - a > _2_epsilon)
   {
     double x1_2 = 0.5 * (a + b);
     double r = scaled_epsilon - 0.5 * (b - a);
     // Guard against yb == ya to prevent division by zero
-    double xf = (yb != ya) ? (yb * a - ya * b) / (yb - ya) : x1_2;
+    double xf = (yb != ya) ? a + (target - ya) / (yb - ya) * (b - a) : x1_2;
     double sigma = x1_2 - xf;
     double b_a = b - a;
     // This has k2 = 2 hardwired for efficiency.
@@ -1862,7 +1863,9 @@ double solve_itp (func_t f,
     }
     scaled_epsilon *= 0.5;
   }
-  return 0.5 * (a + b);
+  double x = 0.5 * (a + b);
+  y = f (x);
+  return x;
 }
 
 
