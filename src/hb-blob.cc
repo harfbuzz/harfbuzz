@@ -672,8 +672,14 @@ _hb_blob_try_mmap (const char *file_name)
   if (conversion <= 0)
   {
     /* Conversion failed due to invalid UTF-8 characters,
-       Repeat conversion based on system code page */
-    mbstowcs (wchar_file_name, file_name, size);
+       Repeat conversion based on system code page.  A name the code page
+       cannot convert either leaves the buffer with nothing for CreateFileW
+       to stop at, so give up on it instead. */
+    if (unlikely (mbstowcs (wchar_file_name, file_name, size) == (size_t) -1))
+    {
+      hb_free (wchar_file_name);
+      return nullptr;
+    }
   }
 
   HANDLE fd;

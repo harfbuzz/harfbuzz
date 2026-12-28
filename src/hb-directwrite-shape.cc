@@ -485,10 +485,20 @@ _hb_directwrite_shape (hb_shape_plan_t    *shape_plan,
   uint32_t glyphCount;
   bool isRightToLeft = HB_DIRECTION_IS_BACKWARD (buffer->props.direction);
 
-  const wchar_t localeName[20] = {0};
+  /* GetGlyphs() and GetGlyphPlacements() read this as a NUL-terminated
+   * string.  mbstowcs() writes no terminator when the tag fills the array,
+   * and leaves the contents indeterminate when the tag does not convert, so
+   * check for both and pass the empty name, which DirectWrite reads as no
+   * locale, rather than a name it would read past. */
+  wchar_t localeName[20] = {0};
   if (buffer->props.language)
-    mbstowcs ((wchar_t*) localeName,
-	      hb_language_to_string (buffer->props.language), 20);
+  {
+    size_t len = mbstowcs (localeName,
+			   hb_language_to_string (buffer->props.language),
+			   ARRAY_LENGTH (localeName));
+    if (unlikely (len == (size_t) -1 || len == ARRAY_LENGTH (localeName)))
+      localeName[0] = L'\0';
+  }
 
   /*
    * Set up features.
