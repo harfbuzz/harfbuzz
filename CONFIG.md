@@ -88,6 +88,15 @@ In that case, or if you otherwise provide those functions by calling
 `hb_font_set_funcs()` on every font you create, you can disable `hb-ot-font`
 without loss of functionality by defining `HB_NO_OT_FONT`.
 
+Defining `HB_NO_DRAW` disables glyph drawing and painting.  `hb-ot-font` can
+still compute glyph extents for CFF and CFF2 fonts.  The subsetter also uses
+these extents when instancing CFF2 fonts.
+
+Defining `HB_NO_CFF` disables CFF and CFF2 support in both `hb-ot-font` and
+the subsetter.  This saves about 45 KB, but `hb-ot-font` can no longer provide
+glyph extents for CFF/CFF2 fonts.  This does not affect shaping of modern
+CFF/CFF2 fonts (those that have a GPOS table).
+
 
 ## Shapers
 
