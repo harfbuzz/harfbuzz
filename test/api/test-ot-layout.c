@@ -465,6 +465,70 @@ test_ot_layout_lookups_substitute_closure_budget (void)
 
 #ifndef HB_NO_VAR
 static void
+test_ot_layout_lookups_substitute_closure_many_visits (void)
+{
+  /* Closing over all of a large font enters its lookups tens of thousands
+   * of times in one round.  Here CONTEXTS ContextSubst lookups, sharing
+   * one table, each recurse RECORDS times into a lookup that does not
+   * apply.  The last lookup, which does, must still be reached. */
+  const unsigned CONTEXTS = 4, RECORDS = 16000;
+  const unsigned lookup_count = CONTEXTS + 2;
+  const unsigned single_size = 8 + 6 + 6;
+  const unsigned context_size = 8 + 8 + 4 * RECORDS + 6;
+  const unsigned gsub_size = 14 + 2 + 2 * lookup_count + 2 * single_size + context_size;
+  char *gsub = g_malloc0 (gsub_size);
+  char *p = gsub;
+  unsigned lookup, i;
+
+  p = put16 (p, 1); p = put16 (p, 0);		/* Version 1.0 */
+  p = put16 (p, 10); p = put16 (p, 12); p = put16 (p, 14);
+  p = put16 (p, 0);				/* Empty ScriptList */
+  p = put16 (p, 0);				/* Empty FeatureList */
+  p = put16 (p, lookup_count);
+  lookup = 2 + 2 * lookup_count;
+  for (i = 0; i < CONTEXTS; i++)
+    p = put16 (p, lookup + 2 * single_size);
+  p = put16 (p, lookup);
+  p = put16 (p, lookup + single_size);
+
+  /* The last two lookups: SingleSubstFormat1 from glyph 3 to 4, and
+   * from glyph 1 to 2. */
+  for (i = 0; i < 2; i++)
+  {
+    p = put16 (p, 1); p = put16 (p, 0); p = put16 (p, 1); p = put16 (p, 8);
+    p = put16 (p, 1); p = put16 (p, 6); p = put16 (p, 1);
+    p = put16 (p, 1); p = put16 (p, 1); p = put16 (p, i ? 1 : 3);
+  }
+
+  /* The shared ContextSubstFormat3 lookup, over glyph 1. */
+  p = put16 (p, 5); p = put16 (p, 0); p = put16 (p, 1); p = put16 (p, 8);
+  p = put16 (p, 3); p = put16 (p, 1); p = put16 (p, RECORDS); p = put16 (p, 8 + 4 * RECORDS);
+  for (i = 0; i < RECORDS; i++)
+  {
+    p = put16 (p, 0); p = put16 (p, CONTEXTS);
+  }
+  p = put16 (p, 1); p = put16 (p, 1); p = put16 (p, 1);
+  g_assert_cmpuint (p - gsub, ==, gsub_size);
+
+  hb_face_t *face = hb_face_builder_create ();
+  hb_blob_t *blob = hb_blob_create (gsub, gsub_size, HB_MEMORY_MODE_READONLY, NULL, NULL);
+  g_assert_true (hb_face_builder_add_table (face, HB_OT_TAG_GSUB, blob));
+  hb_blob_destroy (blob);
+  hb_face_set_glyph_count (face, 5);
+  g_assert_cmpuint (hb_ot_layout_table_get_lookup_count (face, HB_OT_TAG_GSUB), ==, lookup_count);
+
+  hb_set_t *glyphs = hb_set_create ();
+  hb_set_add (glyphs, 1);
+  hb_ot_layout_lookups_substitute_closure (face, NULL, glyphs);
+  g_assert_cmpuint (hb_set_get_population (glyphs), ==, 2);
+  g_assert_true (hb_set_has (glyphs, 2));
+
+  hb_set_destroy (glyphs);
+  hb_face_destroy (face);
+  g_free (gsub);
+}
+
+static void
 test_ot_layout_collect_lookup_variations (void)
 {
   hb_face_t *face = hb_test_open_font_file (
@@ -982,6 +1046,7 @@ main (int argc, char **argv)
   hb_test_add (test_ot_layout_table_get_feature_tags);
   hb_test_add (test_ot_layout_language_get_feature_tags);
   hb_test_add (test_ot_layout_lookups_substitute_closure_budget);
+  hb_test_add (test_ot_layout_lookups_substitute_closure_many_visits);
 #ifndef HB_NO_VAR
   hb_test_add (test_ot_layout_collect_lookup_variations);
 #endif

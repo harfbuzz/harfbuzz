@@ -92,6 +92,13 @@ struct hb_closure_context_t :
   void reset_lookup_visit_count ()
   { lookup_count = 0; }
 
+  /* Large tables need more work.  Call before closing over anything. */
+  void init_budget (unsigned int table_length)
+  {
+    budget = hb_max ((int64_t) HB_BUDGET_LAYOUT_CLOSURE,
+		     (int64_t) HB_BUDGET_LAYOUT_CLOSURE_PER_BYTE * table_length);
+  }
+
   bool lookup_limit_exceeded ()
   { return lookup_count > HB_MAX_LOOKUP_VISIT_COUNT || budget < 0; }
 

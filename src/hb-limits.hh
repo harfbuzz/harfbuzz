@@ -92,8 +92,11 @@
 #define HB_MAX_FEATURE_INDICES 8000
 #endif
 
+/* Lookups entered in one round of a layout closure, or written in one
+ * subset of a table.  Noto Sans Beyond64K, with 1945 GSUB lookups, enters
+ * them 37 thousand times in one round of glyph closure. */
 #ifndef HB_MAX_LOOKUP_VISIT_COUNT
-#define HB_MAX_LOOKUP_VISIT_COUNT 35000
+#define HB_MAX_LOOKUP_VISIT_COUNT 300000
 #endif
 
 /* Distinct lookup recursion paths the dependency graph builder interns
@@ -417,15 +420,22 @@ hb_budget_spend (int64_t &budget, unsigned int cost, unsigned int mult = 1)
 #define HB_BUDGET_DEPEND ((int64_t) 1 << 26)
 #endif
 
-/* One GSUB glyph-closure session, in records (glyphs, offsets, ranges,
- * rules) walked.  HB_MAX_LOOKUP_VISIT_COUNT bounds how many times lookups
- * are entered per round, not what one visit walks: through shared offsets
- * a subtable can walk many times the size of its table, and every glyph
- * the closure gains makes all lookups visitable again.  The glyph set
- * kept for each visited lookup is charged per page, for the memory it
- * holds. */
+/* The flat floor for one GSUB glyph-closure session, in records (glyphs,
+ * offsets, ranges, rules) walked.  HB_MAX_LOOKUP_VISIT_COUNT bounds how
+ * many times lookups are entered per round, not what one visit walks:
+ * through shared offsets a subtable can walk many times the size of its
+ * table, and every glyph the closure gains makes all lookups visitable
+ * again.  The glyph set kept for each visited lookup is charged per page,
+ * for the memory it holds. */
 #ifndef HB_BUDGET_LAYOUT_CLOSURE
 #define HB_BUDGET_LAYOUT_CLOSURE ((int64_t) 1 << 28)
+#endif
+
+/* GSUB tables over 64 KB get this many records per byte instead.  The
+ * closure of all of Noto Sans or Noto Serif Beyond64K, with 2.7 MB and
+ * 0.7 MB of GSUB, walks about 380 and 530 per byte. */
+#ifndef HB_BUDGET_LAYOUT_CLOSURE_PER_BYTE
+#define HB_BUDGET_LAYOUT_CLOSURE_PER_BYTE 4096
 #endif
 
 
