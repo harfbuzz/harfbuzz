@@ -565,8 +565,14 @@ struct hb_buffer_t
     if (likely ((flags & HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT) == 0))
       return;
     if (concat_overlap ())
-      _set_glyph_flags (HB_GLYPH_FLAG_UNSAFE_TO_CONCAT, start, end,
-                        true, from_out_buffer);
+    {
+      if (track_concat && HB_BUFFER_CLUSTER_LEVEL_IS_MONOTONE (cluster_level) &&
+	  (from_out_buffer && have_output ? out_len - idx : 0) + end - start > 2)
+	_track_unsafe_to_concat (start, end, from_out_buffer, true);
+      else
+	_set_glyph_flags (HB_GLYPH_FLAG_UNSAFE_TO_CONCAT, start, end,
+			  true, from_out_buffer);
+    }
     else if (from_out_buffer)
       unsafe_to_concat_from_outbuffer (start, end);
     else
@@ -590,9 +596,10 @@ struct hb_buffer_t
   void forget_concat () { concat_start = concat_end = 0; }
 
   /* Lookups flag much the same glyphs over and over. Flag the new ones.
-   * Not worth it for short ranges. */
+   * Not worth it for short ranges. If interior, clusters must be monotone. */
   HB_NEVER_INLINE
-  void _track_unsafe_to_concat (unsigned int start, unsigned int end, bool from_out_buffer)
+  void _track_unsafe_to_concat (unsigned int start, unsigned int end, bool from_out_buffer,
+				bool interior = false)
   {
     end = hb_min (end, len);
     unsigned out_count = have_output ? out_len : 0;
@@ -600,6 +607,30 @@ struct hb_buffer_t
     if (!(from_out_buffer && have_output)) start = start - in_start + out_count;
     end = end - in_start + out_count;
     if (unlikely ((int) start >= (int) end)) return;
+
+    if (interior)
+    {
+      /* Leave out the lowest cluster. Find it from the other end, as it can
+       * be long, passing over the glyphs known to be flagged. */
+      auto cluster = [&] (unsigned i)
+      { return i < out_count ? out_info[i].cluster : info[i - out_count + in_start].cluster; };
+      unsigned first = cluster (start), last = cluster (end - 1);
+      if (first <= last)
+      {
+	unsigned i = end;
+	while (i > start && cluster (i - 1) != first)
+	  i = concat_start < i && i <= concat_end ? hb_max (concat_start, start) : i - 1;
+	start = i;
+      }
+      else
+      {
+	unsigned i = start;
+	while (i < end && cluster (i) != last)
+	  i = concat_start <= i && i < concat_end ? hb_min (concat_end, end) : i + 1;
+	end = i;
+      }
+      if (start == end) return;
+    }
 
     unsigned new_start = start, new_end = end;
     if (concat_start <= start && start <= concat_end)
