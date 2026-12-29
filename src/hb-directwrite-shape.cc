@@ -490,7 +490,8 @@ _hb_directwrite_shape (hb_shape_plan_t    *shape_plan,
    * and leaves the contents indeterminate when the tag does not convert, so
    * check for both and pass the empty name, which DirectWrite reads as no
    * locale, rather than a name it would read past. */
-  wchar_t localeName[20] = {0};
+  wchar_t localeName[64];
+  localeName[0] = L'\0';
   if (buffer->props.language)
   {
     size_t len = mbstowcs (localeName,
