@@ -1968,6 +1968,8 @@ hb_ot_layout_feature_get_characters (hb_face_t      *face,
 #endif
 
 
+#ifndef HB_NO_OT_SHAPE
+
 /*
  * Parts of different types are implemented here such that they have direct
  * access to GSUB/GPOS lookups.
@@ -2207,6 +2209,8 @@ hb_ot_layout_substitute_lookup (OT::hb_ot_apply_context_t *c,
 {
   apply_string<GSUBProxy> (c, lookup, accel);
 }
+
+#endif /* !HB_NO_OT_SHAPE */
 
 #if !defined(HB_NO_BASE) || !defined(HB_NO_LAYOUT_RARELY_USED)
 static void
