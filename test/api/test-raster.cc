@@ -161,6 +161,18 @@ test_subpixel_edge (void)
   g_assert_cmpint (pixel_at (img, 3, 16), ==, 255);
 
   hb_raster_image_destroy (img);
+
+  /* Carry fractional coverage into the second eight-pixel block and
+   * the scalar tail.  The shorter box starts and ends in different
+   * blocks, so the running sum changes in both. */
+  draw_rect (rdr, 0.f, 0.f, 17.5f, 0.5f);
+  draw_rect (rdr, 3.f, 0.5f, 12.f, 0.75f);
+  img = hb_raster_draw_render (rdr);
+  g_assert_nonnull (img);
+  for (int x = 0; x < 17; x++)
+    g_assert_cmpint (pixel_at (img, x, 0), ==, x >= 3 && x < 12 ? 191 : 128);
+  g_assert_cmpint (pixel_at (img, 17, 0), ==, 64);
+  hb_raster_image_destroy (img);
   hb_raster_draw_destroy (rdr);
 }
 

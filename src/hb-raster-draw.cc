@@ -1563,17 +1563,24 @@ sweep_row_to_alpha (uint8_t *__restrict row_buf,
   __m128i clamp_v = _mm_set1_epi32 (HB_RASTER_FULL_COVERAGE);
   __m128i bias_v  = _mm_set1_epi32 (HB_RASTER_FULL_COVERAGE / 2);
   __m128i zero_v  = _mm_setzero_si128 ();
+  __m128i carry = zero_v;
   for (; x + 7 <= x_max; x += 8)
   {
-    int32_t ctmp[8];
-    for (unsigned i = 0; i < 8; i++)
-    {
-      cover_accum += cover[x + i];
-      ctmp[i] = cover_accum * cover_scale;
-    }
+    /* Sum the cover deltas within this block, then add the previous
+     * block's last sum.  Even a partial sum fits in int16_t: each of
+     * at most 127 active edges spans at most ONE_PIXEL vertically. */
+    __m128i v = _mm_loadu_si128 ((const __m128i *) (const void *) (cover + x));
+    v = _mm_add_epi16 (v, _mm_slli_si128 (v, 2));
+    v = _mm_add_epi16 (v, _mm_slli_si128 (v, 4));
+    v = _mm_add_epi16 (v, _mm_slli_si128 (v, 8));
+    v = _mm_add_epi16 (v, carry);
+    carry = _mm_shuffle_epi32 (_mm_shufflehi_epi16 (v, 0xff), 0xff);
 
-    __m128i c0  = _mm_loadu_si128 ((__m128i *) (void *) (ctmp + 0));
-    __m128i c1  = _mm_loadu_si128 ((__m128i *) (void *) (ctmp + 4));
+    /* Put each signed sum in the high half of a 32-bit lane.  The
+     * arithmetic shift sign-extends it and leaves it scaled by
+     * 2 * ONE_PIXEL. */
+    __m128i c0  = _mm_srai_epi32 (_mm_unpacklo_epi16 (zero_v, v), 15 - HB_RASTER_PIXEL_BITS);
+    __m128i c1  = _mm_srai_epi32 (_mm_unpackhi_epi16 (zero_v, v), 15 - HB_RASTER_PIXEL_BITS);
     __m128i a0  = _mm_loadu_si128 ((__m128i *) (void *) (area + x));
     __m128i a1  = _mm_loadu_si128 ((__m128i *) (void *) (area + x + 4));
 
@@ -1601,6 +1608,7 @@ sweep_row_to_alpha (uint8_t *__restrict row_buf,
     _mm_storeu_si128 ((__m128i *) (void *) (area + x + 4), zero_v);
     _mm_storeu_si128 ((__m128i *) (void *) (cover + x),    zero_v);
   }
+  cover_accum = _mm_cvtsi128_si32 (_mm_srai_epi32 (carry, 16));
 #endif
 
   for (; x <= x_max; x++)
