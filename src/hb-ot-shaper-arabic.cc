@@ -303,6 +303,7 @@ arabic_joining (hb_buffer_t *buffer, bool reversed)
   unsigned int count = buffer->len;
   hb_glyph_info_t *info = buffer->info;
   unsigned int prev = UINT_MAX, state = 0;
+  bool overlap = buffer->concat_overlap () && !reversed;
 
   /* Check pre-context */
   for (unsigned int i = 0; i < buffer->context_len[0]; i++)
@@ -345,6 +346,10 @@ arabic_joining (hb_buffer_t *buffer, bool reversed)
 	/* The previous letter selects this form of Alaph without joining it. */
 	buffer->unsafe_to_break (hb_min (prev, i), hb_max (prev, i) + 1);
       }
+      else if (overlap)
+	/* If an edit makes these join, that flags them. All that needs
+	 * flagging here is any transparent characters between them. */
+	buffer->unsafe_to_concat_on_failure (prev, i);
       else
       {
 	if (this_type >= JOINING_TYPE_R ||
@@ -370,6 +375,10 @@ arabic_joining (hb_buffer_t *buffer, bool reversed)
   else
     for (unsigned i = 0; i < count; i++)
       join (i);
+
+  /* Likewise for transparent characters before text yet to come. */
+  if (overlap && prev != UINT_MAX)
+    buffer->unsafe_to_concat_on_failure (prev, count);
 
   for (unsigned int i = 0; i < buffer->context_len[1]; i++)
   {

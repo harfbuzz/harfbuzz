@@ -141,3 +141,21 @@
 ../fonts/4ebf8a8f4fce67bac026b38d1c78051f98b338f8.ttf;--script=latn --direction=ltr --show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --font-funcs=ot;U+0078,U+0062,U+0064,U+0078;[10=0+600|12=1+600|4=2+600#2|10=3+600]
 ../fonts/b052467f084f2b34aa5479eaf80253965bd82182.ttf;--script=latn --direction=ltr --show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --font-funcs=ot;U+0062,U+0061,U+0068,U+0078;[2=0+600|11=1+600|8=2@-600,0+0#2|9=3+600]
 ../fonts/ea907d3d9cda29f77bffe3e526adacc30283bfb6.ttf;--script=latn --direction=ltr --show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --font-funcs=ot;U+0078,U+0068,U+0062,U+0061;[9=0+600|8=1@-600,0+0|2=2+600|11=3+600]
+
+# Overlap mode, joining scripts. Letters that don't join can be cut between, in
+# arabic_joining as well as in cursive attachment. Letters that join can't.
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=0;U+0627,U+0628;[3=1+600#2|2=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0627,U+0628;[3=1+600|2=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0627,U+0628,U+062F,U+0627;[2=3+600|15=2+600#7|11=1+600|2=0+600#2]
+
+# Nor can a Syriac alaph from the letter that selects its form without joining it.
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0715,U+0710;[18=1+600#3|7=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0718,U+0710;[17=1+600#3|8=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0020,U+0710;[5=1+600|1=0+600]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0718,U+0712;[6=1+600|8=0+600#2]
+
+# Transparent characters stay with the letter before them, as what follows them
+# might depend on that letter.
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0628,U+200E;[1=1+0#2|3=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0718,U+200E;[1=1+0#2|8=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0718,U+200E,U+0020;[1=2+600|1=1+0#2|8=0+600#2]
