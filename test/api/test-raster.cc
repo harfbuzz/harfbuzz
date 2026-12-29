@@ -1770,6 +1770,332 @@ test_paint_linear_gradient_hard_stop_transition (void)
   hb_raster_paint_destroy (paint);
 }
 
+static uint8_t
+ref_div255_fast (unsigned x)
+{ return (uint8_t) ((x + 255u) >> 8); }
+
+static uint8_t
+ref_div255_round (unsigned x)
+{ return (uint8_t) ((x + 127u) / 255u); }
+
+static uint32_t
+ref_alpha_mul (uint32_t px, unsigned a)
+{
+  if (a == 255u) return px;
+  if (a == 0u) return 0u;
+  return (uint32_t) ref_div255_fast ((px & 0xFFu) * a)
+       | ((uint32_t) ref_div255_fast (((px >> 8) & 0xFFu) * a) << 8)
+       | ((uint32_t) ref_div255_fast (((px >> 16) & 0xFFu) * a) << 16)
+       | ((uint32_t) ref_div255_fast ((px >> 24) * a) << 24);
+}
+
+static uint32_t
+ref_sat_add (uint32_t a, uint32_t b)
+{
+  uint8_t c0 = (uint8_t) MIN (255u, (a & 0xFFu) + (b & 0xFFu));
+  uint8_t c1 = (uint8_t) MIN (255u, ((a >> 8) & 0xFFu) + ((b >> 8) & 0xFFu));
+  uint8_t c2 = (uint8_t) MIN (255u, ((a >> 16) & 0xFFu) + ((b >> 16) & 0xFFu));
+  uint8_t c3 = (uint8_t) MIN (255u, (a >> 24) + (b >> 24));
+  return (uint32_t) c0 | ((uint32_t) c1 << 8) | ((uint32_t) c2 << 16) | ((uint32_t) c3 << 24);
+}
+
+static uint32_t
+ref_src_over (uint32_t s, uint32_t d)
+{
+  unsigned sa = s >> 24;
+  if (sa == 255u) return s;
+  if (sa == 0u) return d;
+  unsigned ia = 255u - sa;
+  uint8_t rb = (uint8_t) (ref_div255_fast ((d & 0xFFu) * ia) + (s & 0xFFu));
+  uint8_t rg = (uint8_t) (ref_div255_fast (((d >> 8) & 0xFFu) * ia) + ((s >> 8) & 0xFFu));
+  uint8_t rr = (uint8_t) (ref_div255_fast (((d >> 16) & 0xFFu) * ia) + ((s >> 16) & 0xFFu));
+  uint8_t ra = (uint8_t) (ref_div255_fast ((d >> 24) * ia) + sa);
+  return (uint32_t) rb | ((uint32_t) rg << 8) | ((uint32_t) rr << 16) | ((uint32_t) ra << 24);
+}
+
+static uint8_t
+ref_pack_f (double v)
+{
+  if (v < 0.0) v = 0.0;
+  if (v > 1.0) v = 1.0;
+  return (uint8_t) (v * 255.0 + 0.5);
+}
+
+static double
+ref_hsl_lum (double r, double g, double b)
+{ return 0.3 * r + 0.59 * g + 0.11 * b; }
+
+static double
+ref_hsl_sat (double r, double g, double b)
+{ return MAX (MAX (r, g), b) - MIN (MIN (r, g), b); }
+
+static void
+ref_hsl_set_lum (double &r, double &g, double &b, double l)
+{
+  double d = l - ref_hsl_lum (r, g, b);
+  r += d; g += d; b += d;
+  double lum = ref_hsl_lum (r, g, b);
+  double mn = MIN (MIN (r, g), b);
+  double mx = MAX (MAX (r, g), b);
+  if (mn < 0.0 && lum > mn)
+  {
+    double k = lum / (lum - mn);
+    r = lum + (r - lum) * k;
+    g = lum + (g - lum) * k;
+    b = lum + (b - lum) * k;
+  }
+  if (mx > 1.0 && mx > lum)
+  {
+    double k = (1.0 - lum) / (mx - lum);
+    r = lum + (r - lum) * k;
+    g = lum + (g - lum) * k;
+    b = lum + (b - lum) * k;
+  }
+}
+
+static void
+ref_hsl_set_sat_inner (double &mn, double &mid, double &mx, double s)
+{
+  if (mx > mn) { mid = (mid - mn) * s / (mx - mn); mx = s; }
+  else mid = mx = 0.0;
+  mn = 0.0;
+}
+
+static void
+ref_hsl_set_sat (double &r, double &g, double &b, double s)
+{
+  if (r <= g)
+  {
+    if (g <= b)      ref_hsl_set_sat_inner (r, g, b, s);
+    else if (r <= b) ref_hsl_set_sat_inner (r, b, g, s);
+    else             ref_hsl_set_sat_inner (b, r, g, s);
+  }
+  else
+  {
+    if (r <= b)      ref_hsl_set_sat_inner (g, r, b, s);
+    else if (g <= b) ref_hsl_set_sat_inner (g, b, r, s);
+    else             ref_hsl_set_sat_inner (b, g, r, s);
+  }
+}
+
+static uint32_t
+ref_composite_pixel (uint32_t s, uint32_t d, hb_paint_composite_mode_t mode)
+{
+  unsigned sa = s >> 24, da = d >> 24;
+  switch (mode)
+  {
+  case HB_PAINT_COMPOSITE_MODE_CLEAR:     return 0u;
+  case HB_PAINT_COMPOSITE_MODE_SRC:       return s;
+  case HB_PAINT_COMPOSITE_MODE_DEST:      return d;
+  case HB_PAINT_COMPOSITE_MODE_SRC_OVER:  return ref_src_over (s, d);
+  case HB_PAINT_COMPOSITE_MODE_DEST_OVER: return ref_src_over (d, s);
+  case HB_PAINT_COMPOSITE_MODE_SRC_IN:    return ref_alpha_mul (s, da);
+  case HB_PAINT_COMPOSITE_MODE_DEST_IN:   return ref_alpha_mul (d, sa);
+  case HB_PAINT_COMPOSITE_MODE_SRC_OUT:   return ref_alpha_mul (s, 255u - da);
+  case HB_PAINT_COMPOSITE_MODE_DEST_OUT:  return ref_alpha_mul (d, 255u - sa);
+  case HB_PAINT_COMPOSITE_MODE_SRC_ATOP:  return ref_sat_add (ref_alpha_mul (s, da), ref_alpha_mul (d, 255u - sa));
+  case HB_PAINT_COMPOSITE_MODE_DEST_ATOP: return ref_sat_add (ref_alpha_mul (d, sa), ref_alpha_mul (s, 255u - da));
+  case HB_PAINT_COMPOSITE_MODE_XOR:       return ref_sat_add (ref_alpha_mul (s, 255u - da), ref_alpha_mul (d, 255u - sa));
+  case HB_PAINT_COMPOSITE_MODE_PLUS:      return ref_sat_add (s, d);
+  default: break;
+  }
+
+  if (!sa) return da ? d : 0u;
+  if (!da) return s;
+
+  double saf = sa / 255.0, daf = da / 255.0;
+  double us[3] = { ((s >> 16) & 0xFFu) / (double) sa,
+		   ((s >> 8) & 0xFFu) / (double) sa,
+		   (s & 0xFFu) / (double) sa };
+  double ud[3] = { ((d >> 16) & 0xFFu) / (double) da,
+		   ((d >> 8) & 0xFFu) / (double) da,
+		   (d & 0xFFu) / (double) da };
+  double bc[3] = {0.0, 0.0, 0.0};
+
+  if (mode >= HB_PAINT_COMPOSITE_MODE_HSL_HUE &&
+      mode <= HB_PAINT_COMPOSITE_MODE_HSL_LUMINOSITY)
+  {
+    double br = ud[0], bg = ud[1], bb = ud[2];
+    if (mode == HB_PAINT_COMPOSITE_MODE_HSL_HUE)
+    {
+      br = us[0]; bg = us[1]; bb = us[2];
+      ref_hsl_set_sat (br, bg, bb, ref_hsl_sat (ud[0], ud[1], ud[2]));
+      ref_hsl_set_lum (br, bg, bb, ref_hsl_lum (ud[0], ud[1], ud[2]));
+    }
+    else if (mode == HB_PAINT_COMPOSITE_MODE_HSL_SATURATION)
+    {
+      ref_hsl_set_sat (br, bg, bb, ref_hsl_sat (us[0], us[1], us[2]));
+      ref_hsl_set_lum (br, bg, bb, ref_hsl_lum (ud[0], ud[1], ud[2]));
+    }
+    else if (mode == HB_PAINT_COMPOSITE_MODE_HSL_COLOR)
+    {
+      br = us[0]; bg = us[1]; bb = us[2];
+      ref_hsl_set_lum (br, bg, bb, ref_hsl_lum (ud[0], ud[1], ud[2]));
+    }
+    else
+      ref_hsl_set_lum (br, bg, bb, ref_hsl_lum (us[0], us[1], us[2]));
+    bc[0] = br; bc[1] = bg; bc[2] = bb;
+  }
+  else
+  {
+    for (int i = 0; i < 3; i++)
+    {
+      double sc = us[i], dc = ud[i];
+      switch (mode)
+      {
+      case HB_PAINT_COMPOSITE_MODE_MULTIPLY:    bc[i] = sc * dc; break;
+      case HB_PAINT_COMPOSITE_MODE_SCREEN:      bc[i] = sc + dc - sc * dc; break;
+      case HB_PAINT_COMPOSITE_MODE_OVERLAY:     bc[i] = dc <= 0.5 ? 2.0 * sc * dc : 1.0 - 2.0 * (1.0 - sc) * (1.0 - dc); break;
+      case HB_PAINT_COMPOSITE_MODE_DARKEN:      bc[i] = MIN (sc, dc); break;
+      case HB_PAINT_COMPOSITE_MODE_LIGHTEN:     bc[i] = MAX (sc, dc); break;
+      case HB_PAINT_COMPOSITE_MODE_COLOR_DODGE: bc[i] = dc <= 0.0 ? 0.0 : (sc >= 1.0 ? 1.0 : MIN (1.0, dc / (1.0 - sc))); break;
+      case HB_PAINT_COMPOSITE_MODE_COLOR_BURN:  bc[i] = dc >= 1.0 ? 1.0 : (sc <= 0.0 ? 0.0 : 1.0 - MIN (1.0, (1.0 - dc) / sc)); break;
+      case HB_PAINT_COMPOSITE_MODE_HARD_LIGHT:  bc[i] = sc <= 0.5 ? 2.0 * sc * dc : 1.0 - 2.0 * (1.0 - sc) * (1.0 - dc); break;
+      case HB_PAINT_COMPOSITE_MODE_SOFT_LIGHT:
+      {
+	if (sc <= 0.5)
+	  bc[i] = dc - (1.0 - 2.0 * sc) * dc * (1.0 - dc);
+	else
+	{
+	  double dd = dc <= 0.25 ? ((16.0 * dc - 12.0) * dc + 4.0) * dc : std::sqrt (dc);
+	  bc[i] = dc + (2.0 * sc - 1.0) * (dd - dc);
+	}
+	break;
+      }
+      case HB_PAINT_COMPOSITE_MODE_DIFFERENCE:  bc[i] = std::fabs (sc - dc); break;
+      case HB_PAINT_COMPOSITE_MODE_EXCLUSION:   bc[i] = sc + dc - 2.0 * sc * dc; break;
+      default:                                  return ref_src_over (s, d);
+      }
+    }
+  }
+
+  double sada = saf * daf, s_ida = saf * (1.0 - daf), d_isa = (1.0 - saf) * daf;
+  uint8_t rr = ref_pack_f (sada * bc[0] + s_ida * us[0] + d_isa * ud[0]);
+  uint8_t rg = ref_pack_f (sada * bc[1] + s_ida * us[1] + d_isa * ud[1]);
+  uint8_t rb = ref_pack_f (sada * bc[2] + s_ida * us[2] + d_isa * ud[2]);
+  uint8_t oa = (uint8_t) (sa + da - ref_div255_round (sa * da));
+  return (uint32_t) rb | ((uint32_t) rg << 8) | ((uint32_t) rr << 16) | ((uint32_t) oa << 24);
+}
+
+/* Exercise all 28 composite modes across SIMD and scalar-tail columns on an
+ * odd-width, unaligned-stride surface covering transparent, opaque, and
+ * semi-transparent pixels on both sides of piecewise blend thresholds. */
+static void
+test_paint_composite_modes (void)
+{
+  const unsigned w = 11, h = 3, stride = 47; /* 2x4 SIMD + 3 tail; odd stride */
+  /* 11 diverse premultiplied BGRA pixels repeated/shifted across 3 rows. */
+  static const uint8_t src_row[11][4] = {
+    {  0,   0,   0,   0}, /* transparent */
+    { 40, 120, 200, 255}, /* opaque */
+    { 16,  60,  90, 128}, /* semi; sb*db=128 rounding boundary in SIMD lane */
+    {180,  90,  10, 200}, /* semi, high blue */
+    { 12, 170,  45, 190}, /* semi, high green */
+    { 64,  64, 192, 210}, /* semi, high red */
+    {  0,   0,   0, 255}, /* opaque black */
+    {255, 255, 255, 255}, /* opaque white */
+    { 17,  33,  51,  64}, /* low alpha */
+    { 16,  85,  17, 170}, /* mid alpha; sb*db=128 boundary in scalar tail */
+    {  1,   1,   1,   1}, /* minimal non-zero alpha */
+  };
+  static const uint8_t dst_row[11][4] = {
+    { 20,  50, 100, 150}, /* semi under transparent src */
+    {  0,   0,   0,   0}, /* transparent under opaque src */
+    {  8,  40, 160, 200}, /* semi; pairs with src_row[2] (16*8 = 128) */
+    { 25,  75, 125, 140}, /* darker than src in B, lighter in R */
+    {160,  30, 150, 180}, /* crosses overlay/soft-light 0.25/0.5 thresholds */
+    { 15, 200,  20, 220}, /* distinct channel ordering for HSL */
+    {255, 255, 255, 255}, /* opaque white */
+    {  0,   0,   0, 255}, /* opaque black */
+    { 90, 110,  70, 128}, /* rounding-edge alpha product */
+    {  8,  50,  90, 128}, /* pairs with src_row[9] (16*8 = 128) in tail */
+    {254, 127,  63, 254}, /* near-opaque */
+  };
+
+  uint8_t src_px[w * h * 4], dst_px[w * h * 4];
+  for (unsigned y = 0; y < h; y++)
+    for (unsigned x = 0; x < w; x++)
+    {
+      unsigned si = (x + y * 3) % w;
+      unsigned di = (x + y * 5) % w;
+      /* BGRA blob rows are top-down while hb_raster_image_t rows are bottom-up. */
+      unsigned by = h - 1 - y;
+      memcpy (src_px + (by * w + x) * 4, src_row[si], 4);
+      memcpy (dst_px + (by * w + x) * 4, dst_row[di], 4);
+    }
+
+  hb_blob_t *src_blob = hb_blob_create ((const char *) src_px, sizeof (src_px),
+					HB_MEMORY_MODE_READONLY, nullptr, nullptr);
+  hb_blob_t *dst_blob = hb_blob_create ((const char *) dst_px, sizeof (dst_px),
+					HB_MEMORY_MODE_READONLY, nullptr, nullptr);
+  hb_glyph_extents_t gext = {0, (hb_position_t) h, (hb_position_t) w, -(hb_position_t) h};
+
+  hb_raster_paint_t *paint = hb_raster_paint_create_or_fail ();
+  g_assert_nonnull (paint);
+  hb_paint_funcs_t *funcs = hb_raster_paint_get_funcs (paint);
+
+  for (unsigned m = 0; m <= (unsigned) HB_PAINT_COMPOSITE_MODE_HSL_LUMINOSITY; m++)
+  {
+    hb_paint_composite_mode_t mode = (hb_paint_composite_mode_t) m;
+    hb_raster_extents_t ext = {0, 0, w, h, stride};
+    hb_raster_paint_set_extents (paint, &ext);
+    hb_paint_image (funcs, paint, dst_blob, w, h, HB_PAINT_IMAGE_FORMAT_BGRA, 0.f, &gext);
+    hb_paint_push_group (funcs, paint);
+    hb_paint_image (funcs, paint, src_blob, w, h, HB_PAINT_IMAGE_FORMAT_BGRA, 0.f, &gext);
+    hb_paint_pop_group (funcs, paint, mode);
+
+    hb_raster_image_t *img = hb_raster_paint_render (paint);
+    g_assert_nonnull (img);
+    hb_raster_extents_t out_ext;
+    hb_raster_image_get_extents (img, &out_ext);
+    g_assert_cmpuint (out_ext.width, ==, w);
+    g_assert_cmpuint (out_ext.height, ==, h);
+    g_assert_cmpuint (out_ext.stride, ==, stride);
+    const uint8_t *buf = hb_raster_image_get_buffer (img);
+
+    bool exact_int_mode = (mode <= HB_PAINT_COMPOSITE_MODE_LIGHTEN ||
+			   mode == HB_PAINT_COMPOSITE_MODE_HARD_LIGHT ||
+			   mode == HB_PAINT_COMPOSITE_MODE_DIFFERENCE ||
+			   mode == HB_PAINT_COMPOSITE_MODE_EXCLUSION);
+
+    for (unsigned y = 0; y < h; y++)
+      for (unsigned x = 0; x < w; x++)
+      {
+	unsigned si = (x + y * 3) % w;
+	unsigned di = (x + y * 5) % w;
+	uint32_t sp = (uint32_t) src_row[si][0] | ((uint32_t) src_row[si][1] << 8)
+		    | ((uint32_t) src_row[si][2] << 16) | ((uint32_t) src_row[si][3] << 24);
+	uint32_t dp = (uint32_t) dst_row[di][0] | ((uint32_t) dst_row[di][1] << 8)
+		    | ((uint32_t) dst_row[di][2] << 16) | ((uint32_t) dst_row[di][3] << 24);
+	uint32_t ref = ref_composite_pixel (sp, dp, mode);
+	const uint8_t *p = buf + (size_t) y * out_ext.stride + x * 4;
+	if (exact_int_mode)
+	{
+	  g_assert_cmpuint (p[0], ==, (ref >> 0) & 0xFFu);
+	  g_assert_cmpuint (p[1], ==, (ref >> 8) & 0xFFu);
+	  g_assert_cmpuint (p[2], ==, (ref >> 16) & 0xFFu);
+	  g_assert_cmpuint (p[3], ==, (ref >> 24) & 0xFFu);
+	}
+	else
+	{
+	  /* Allow 1-LSB float rounding ties in non-polynomial / HSL modes. */
+	  for (unsigned c = 0; c < 4; c++)
+	  {
+	    int got = p[c];
+	    int exp = (int) ((ref >> (c * 8)) & 0xFFu);
+	    g_assert_cmpint (std::abs (got - exp), <=, 1);
+	  }
+	}
+      }
+
+    hb_raster_image_destroy (img);
+  }
+
+  hb_raster_paint_destroy (paint);
+  hb_blob_destroy (src_blob);
+  hb_blob_destroy (dst_blob);
+}
+
 /* ── main ────────────────────────────────────────────────────────── */
 
 int
@@ -1812,6 +2138,7 @@ main (int argc, char **argv)
   hb_test_add (test_paint_sweep_coincident);
   hb_test_add (test_paint_gradient_extreme_stop_offsets);
   hb_test_add (test_paint_linear_gradient_hard_stop_transition);
+  hb_test_add (test_paint_composite_modes);
 
   return hb_test_run ();
 }
