@@ -233,7 +233,8 @@ struct ReverseChainSingleSubstFormat1_2
 
     if (unlikely (index >= substitute.len)) return_trace (false);
 
-    unsigned int start_index = 0, end_index = 0;
+    /* If backtrack fails to match, lookahead is not tried. */
+    unsigned int start_index = 0, end_index = c->buffer->idx + 1;
     if (match_backtrack (c,
                          backtrack.len, backtrack.arrayZ,
                          match_coverage, this,

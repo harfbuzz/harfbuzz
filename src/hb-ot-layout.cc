@@ -2084,6 +2084,7 @@ apply_string (OT::hb_ot_apply_context_t *c,
   bool ret = false;
 
   c->set_lookup_props (lookup.get_props ());
+  buffer->start_tracking_concat ();
 
   if (likely (!lookup.is_reverse ()))
   {
@@ -2105,6 +2106,7 @@ apply_string (OT::hb_ot_apply_context_t *c,
     ret = apply_backward (c, accel);
   }
 
+  buffer->stop_tracking_concat ();
   return ret;
 }
 

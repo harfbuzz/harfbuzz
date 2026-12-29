@@ -671,11 +671,20 @@ hb_buffer_t::merge_clusters_impl (unsigned int start,
   if (unlikely (!successful))
     return;
 
+  forget_concat ();
+
   unsigned int cluster = info[start].cluster;
   unsigned int max_cluster = cluster;
+  /* Flags of the cluster that all will move to. Its glyphs can be
+   * dropped later, eg. by a ligature, so set the flags on all. */
+  hb_mask_t mask = info[start].mask;
 
   for (unsigned int i = start + 1; i < end; i++)
   {
+    if (info[i].cluster < cluster)
+      mask = info[i].mask;
+    else if (info[i].cluster == cluster)
+      mask |= info[i].mask;
     cluster = hb_min (cluster, info[i].cluster);
     max_cluster = hb_max (max_cluster, info[i].cluster);
   }
@@ -705,7 +714,7 @@ hb_buffer_t::merge_clusters_impl (unsigned int start,
   unsigned int j = out_len;
   if (idx == start && info[start].cluster != cluster)
     for (; j && out_info[j - 1].cluster == info[start].cluster; j--)
-      set_cluster (out_info[j - 1], cluster);
+      set_cluster (out_info[j - 1], cluster, mask);
 
   /* Charge the extended ranges; neighboring runs are font/text controlled. */
   max_ops -= (end - start) + (out_len - j);
@@ -713,7 +722,7 @@ hb_buffer_t::merge_clusters_impl (unsigned int start,
     successful = false;
 
   for (unsigned int i = start; i < end; i++)
-    set_cluster (info[i], cluster);
+    set_cluster (info[i], cluster, mask);
 }
 void
 hb_buffer_t::merge_out_clusters_impl (unsigned int start,
@@ -723,11 +732,20 @@ hb_buffer_t::merge_out_clusters_impl (unsigned int start,
   if (unlikely (!successful))
     return;
 
+  forget_concat ();
+
   unsigned int cluster = out_info[start].cluster;
   unsigned int max_cluster = cluster;
+  /* Flags of the cluster that all will move to. Its glyphs can be
+   * dropped later, eg. by a ligature, so set the flags on all. */
+  hb_mask_t mask = out_info[start].mask;
 
   for (unsigned int i = start + 1; i < end; i++)
   {
+    if (out_info[i].cluster < cluster)
+      mask = out_info[i].mask;
+    else if (out_info[i].cluster == cluster)
+      mask |= out_info[i].mask;
     cluster = hb_min (cluster, out_info[i].cluster);
     max_cluster = hb_max (max_cluster, out_info[i].cluster);
   }
@@ -757,7 +775,7 @@ hb_buffer_t::merge_out_clusters_impl (unsigned int start,
   unsigned int j = idx;
   if (end == out_len)
     for (; j < len && info[j].cluster == out_info[end - 1].cluster; j++)
-      set_cluster (info[j], cluster);
+      set_cluster (info[j], cluster, mask);
 
   /* Charge the extended ranges; neighboring runs are font/text controlled. */
   max_ops -= (end - start) + (j - idx);
@@ -765,7 +783,7 @@ hb_buffer_t::merge_out_clusters_impl (unsigned int start,
     successful = false;
 
   for (unsigned int i = start; i < end; i++)
-    set_cluster (out_info[i], cluster);
+    set_cluster (out_info[i], cluster, mask);
 }
 /* Merge the cluster of info[i], about to be deleted, into the next one.
  * If the result starts where the deleted one did, it takes its flags. */

@@ -73,3 +73,16 @@
 # Likewise with text before the start.
 ../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+200C,U+0915;[2=0+0#2|6=1+560]
 ../fonts/e11982a772090c6cf7bee576bbf7e8916209893f.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+13430,U+13000;[20=0+700#2|19=1+690#2]
+
+# Reverse chaining: a q at the start could follow a p in other text.
+../fonts/bed53774c1374c424f7f9d46985ccae2fae5b707.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0071;[6=0+560#2]
+../fonts/bed53774c1374c424f7f9d46985ccae2fae5b707.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0078,U+0071;[4=0+540#2|6=1+560#2]
+../fonts/bed53774c1374c424f7f9d46985ccae2fae5b707.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0070,U+0071;[5=0+550|10=1+600#3]
+
+# A shorter rule applying after longer ones failed. Right-to-left Latin, as
+# the glyph the rule applied to is then the one to hold the flag.
+../fonts/4ebf8a8f4fce67bac026b38d1c78051f98b338f8.ttf;--direction=rtl --script=latn --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0078,U+0064,U+0061;[12=2+600#2|4=1+600#2|10=0+600#2]
+../fonts/4ebf8a8f4fce67bac026b38d1c78051f98b338f8.ttf;--direction=rtl --script=latn --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0061;[12=0+600#2]
+../fonts/4ebf8a8f4fce67bac026b38d1c78051f98b338f8.ttf;--direction=rtl --script=latn --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0078,U+0064,U+0062;[12=2+600#2|4=1+600#2|10=0+600#2]
+../fonts/4ebf8a8f4fce67bac026b38d1c78051f98b338f8.ttf;--direction=rtl --script=latn --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0062;[12=0+600#2]
+../fonts/4ebf8a8f4fce67bac026b38d1c78051f98b338f8.ttf;--direction=rtl --script=latn --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0078,U+0063;[12=1+600#2|10=0+600#2]
