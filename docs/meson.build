@@ -25,6 +25,7 @@ content_files = [
   'usermanual-fonts-and-faces.xml',
   'usermanual-opentype-features.xml',
   'usermanual-clusters.xml',
+  'usermanual-reusing-shaping-results.xml',
   'usermanual-utilities.xml',
   'usermanual-integration.xml',
   version_xml,

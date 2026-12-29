@@ -1,0 +1,247 @@
+<?xml version="1.0"?>
+<!DOCTYPE book PUBLIC "-//OASIS//DTD DocBook XML V4.3//EN"
+               "http://www.oasis-open.org/docbook/xml/4.3/docbookx.dtd" [
+  <!ENTITY % local.common.attrib "xmlns:xi  CDATA  #FIXED 'http://www.w3.org/2003/XInclude'">
+  <!ENTITY version SYSTEM "version.xml">
+]>
+<chapter id="reusing-shaping-results">
+  <title>Reusing shaping results</title>
+  <para>
+    Programs that lay out or edit text often have the shaping result
+    for a paragraph already when they need the result for a part of
+    it, or for a slightly different text. HarfBuzz marks in its output
+    where a result can be cut, and where parts of different results
+    can be put together, so that not everything has to be shaped
+    again.
+  </para>
+  <para>
+    The marks are the <link linkend="hb-glyph-flags-t">hb_glyph_flags_t</link>
+    flags, which you get with <function>hb_glyph_info_get_glyph_flags()</function>. All
+    glyphs of a cluster have the same flags. They are about the
+    boundary at the <emphasis>beginning</emphasis> of the cluster. In
+    this chapter, a boundary is <emphasis>clear</emphasis> of a flag
+    if the glyphs of the cluster that begins there don't have the
+    flag.
+  </para>
+  <para>
+    <quote>Beginning</quote>, <quote>before</quote>, and
+    <quote>after</quote> refer to the order of the text here. For
+    right-to-left text, the glyphs are in the opposite order in the
+    buffer.
+  </para>
+  <para>
+    All of this requires that cluster values are monotone. They are,
+    if the text was added with cluster values that never decrease, and
+    the cluster level is one of the monotone ones, such as the
+    default.
+  </para>
+
+  <section id="cutting-a-result">
+    <title>Cutting a result</title>
+    <para>
+      A result can be cut wherever it is clear of
+      <literal>HB_GLYPH_FLAG_UNSAFE_TO_BREAK</literal>. The glyphs on
+      each side are the same as if the text on that side had been
+      shaped by itself. This flag is always produced.
+    </para>
+    <para>
+      This is what you need for breaking lines. Shape the paragraph
+      once, and find where to break the lines. If a line break is at a
+      clear boundary, the glyphs of the line can be used as they are.
+      If not, the text next to the break needs to be shaped again. The
+      next sections show how to limit that to a small part of the
+      line.
+    </para>
+  </section>
+
+  <section id="joining-separate-results">
+    <title>Joining separate results</title>
+    <para>
+      Results can be joined where they are clear of
+      <literal>HB_GLYPH_FLAG_UNSAFE_TO_CONCAT</literal>. Producing this
+      flag takes extra time, so you need to ask for it before shaping:
+    </para>
+<programlisting language="C">
+hb_buffer_set_flags (buf, HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT);
+</programlisting>
+    <para>
+      What a clear boundary allows depends on the
+      <link linkend="hb-buffer-unsafe-to-concat-mode-t">mode</link> of the buffer.
+      This section is about the default one,
+      <literal>HB_BUFFER_UNSAFE_TO_CONCAT_MODE_DEFAULT</literal>.
+    </para>
+    <para>
+      Let <literal>[X]</literal> stand for the result of shaping the
+      text X, and <literal>|</literal> for a clear boundary in it. Then:
+    </para>
+<programlisting>
+[A | X] and [Y | B]  =>  [A B] = [A] + [B]
+</programlisting>
+    <para>
+      It doesn't matter what X and Y are. Y can also be empty, as the
+      flags of the first cluster tell whether other text can go before
+      it. There are no such flags for the end of the text, so X can't
+      be empty: to find out where A can be joined to other text, shape
+      a bit more text than A.
+    </para>
+    <para>
+      For example, when breaking a line at a boundary that is unsafe to
+      break, you can get the glyphs for the end of the line like this:
+    </para>
+    <orderedlist>
+      <listitem>
+	<para>
+	  Go back from the line break to the nearest boundary that is
+	  clear.
+	</para>
+      </listitem>
+      <listitem>
+	<para>
+	  Shape the text from there to the line break.
+	</para>
+      </listitem>
+      <listitem>
+	<para>
+	  If the first cluster of the result is clear as well, replace
+	  the end of the line with it. If not, go back to the next clear
+	  boundary, and shape again from there.
+	</para>
+      </listitem>
+    </orderedlist>
+    <para>
+      The beginning of the next line works the same way in the other
+      direction. As there are no flags for the end of the text, shape
+      a bit more text than you want to replace, and join at a boundary
+      in it that is clear in both the old and the new result.
+    </para>
+    <para>
+      If characters at the beginning of B don't produce any glyphs, the
+      cluster values next to them can differ from those of
+      <literal>[A B]</literal>. The glyphs and their positions are the
+      same.
+    </para>
+    <para>
+      The default mode promises a lot, so it finds few clear
+      boundaries. In a font with kerning, nearly any letter kerns with
+      some other letter. For English text in such a font, less than one
+      percent of the boundaries might be clear. If you can shape some
+      of the text next to the change again, use the mode in the next
+      section instead.
+    </para>
+  </section>
+
+  <section id="updating-a-result">
+    <title>Updating a result after a change to the text</title>
+    <para>
+      With <literal>HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLAP</literal>,
+      you also shape some text next to the change that did
+      <emphasis>not</emphasis> change. In return, most boundaries are
+      clear in many fonts. This mode is made for text editors, but
+      works for line breaking too, as that is like removing the text
+      after the break.
+    </para>
+<programlisting language="C">
+hb_buffer_set_flags (buf, HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT);
+hb_buffer_set_unsafe_to_concat_mode (buf, HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLAP);
+</programlisting>
+    <para>
+      In this mode, results can be joined if they overlap, that is, if
+      both contain the same text M where they are joined:
+    </para>
+<programlisting>
+[A | M | B] and [A' | M]  =>  [A' M B] = [A' | M] + [B]
+[A | M | B] and [M | B']  =>  [A M B'] = [A] + [M | B']
+</programlisting>
+    <para>
+      In the first line, A was changed to A'. The boundary between A'
+      and M being clear shows that the change doesn't affect anything
+      past it, so the old glyphs of B are still good. The second line
+      is the same for a change at the end.
+    </para>
+    <para>
+      Say you have the result for a text, and then some characters in
+      the middle of that text change. To update the result:
+    </para>
+    <orderedlist>
+      <listitem>
+	<para>
+	  Choose a clear boundary of the old result before the change,
+	  and one after it. Leave some text between them and the change:
+	  the second clear boundary in each direction is a good choice.
+	  If there is none, use the beginning or end of the text.
+	</para>
+      </listitem>
+      <listitem>
+	<para>
+	  Shape the new text between the two.
+	</para>
+      </listitem>
+      <listitem>
+	<para>
+	  In the unchanged text before the change, look for a boundary
+	  that is clear in both the old and the new result. There must
+	  be glyphs between it and the beginning of the new result. Do
+	  the same after the change, where there must be glyphs between
+	  the boundary and the end of the new result. You don't need
+	  this on a side where you went to the beginning or end of the
+	  text.
+	</para>
+      </listitem>
+      <listitem>
+	<para>
+	  If you found what you need on both sides, replace the old
+	  glyphs between the two boundaries of step 1 with the new
+	  result. Adjust the cluster values of the glyphs after them if
+	  the length of the text changed.
+	</para>
+      </listitem>
+      <listitem>
+	<para>
+	  If not, move the boundary of step 1 on that side to the next
+	  clear one away from the change, and go back to step 2.
+	</para>
+      </listitem>
+    </orderedlist>
+    <para>
+      The flags come along with the glyphs, so you can update the
+      updated result again after the next change. There is one
+      exception: the first cluster of the new result has the flags for
+      the beginning of a text. Unless it is at the beginning of your
+      text, ignore them. That boundary is clear, as it was in the old
+      result.
+    </para>
+    <para>
+      A few things to keep in mind:
+    </para>
+    <itemizedlist>
+      <listitem>
+	<para>
+	  Everything except for the text must be the same for both
+	  results: the font, direction, script, language, features, and
+	  mode. The mode is not part of the result, so remember it if
+	  you keep results from both modes.
+	</para>
+      </listitem>
+      <listitem>
+	<para>
+	  Results that don't overlap can't be joined in this mode. That
+	  takes the default mode.
+	</para>
+      </listitem>
+      <listitem>
+	<para>
+	  A result can also be cut at the clear boundaries of either
+	  mode, as <literal>HB_GLYPH_FLAG_UNSAFE_TO_BREAK</literal>
+	  always implies
+	  <literal>HB_GLYPH_FLAG_UNSAFE_TO_CONCAT</literal>.
+	</para>
+      </listitem>
+      <listitem>
+	<para>
+	  Some boundaries might have the flag although they would be
+	  fine. How many are clear depends on the font and the script.
+	</para>
+      </listitem>
+    </itemizedlist>
+  </section>
+</chapter>
