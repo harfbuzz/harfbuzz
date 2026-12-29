@@ -22,11 +22,17 @@ option('freetype', type: 'feature', value: 'auto',
 option('fontations', type: 'feature', value: 'disabled',
   description: 'Enable fontations font backend')
 option('gdi', type: 'feature', value: 'disabled',
-  description: 'Enable GDI helpers and Uniscribe shaper backend on Windows')
+  description: 'Enable GDI helpers on Windows')
+option('uniscribe_shaper', type: 'boolean', value: true,
+  description: 'Include the Uniscribe shaper when GDI is enabled')
 option('directwrite', type: 'feature', value: 'disabled',
-  description: 'Enable DirectWrite shaper and font backend on Windows')
+  description: 'Enable DirectWrite font backend on Windows')
+option('directwrite_shaper', type: 'boolean', value: true,
+  description: 'Include the DirectWrite shaper when DirectWrite is enabled')
 option('coretext', type: 'feature', value: 'disabled',
-  description: 'Enable CoreText shaper and font backend on Apple platforms')
+  description: 'Enable CoreText font backend on Apple platforms')
+option('coretext_shaper', type: 'boolean', value: true,
+  description: 'Include the CoreText shaper when CoreText is enabled')
 option('harfrust', type: 'feature', value: 'disabled',
   description: 'Enable HarfRust shaper backend')
 option('kbts', type: 'feature', value: 'disabled',

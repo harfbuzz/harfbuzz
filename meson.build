@@ -311,21 +311,29 @@ endif
 gdi_uniscribe_deps = []
 # GDI (Uniscribe) (Windows)
 if host_machine.system() == 'windows' and not get_option('gdi').disabled()
-  if (get_option('gdi').enabled() and
-      not (cpp.has_header('usp10.h') and cpp.has_header('windows.h')))
-    error('GDI/Uniscribe was enabled explicitly, but required headers are missing.')
+  uniscribe = get_option('uniscribe_shaper')
+  if get_option('gdi').enabled()
+    if not cpp.has_header('windows.h')
+      error('GDI requires windows.h.')
+    endif
+    if uniscribe and not cpp.has_header('usp10.h')
+      error('Uniscribe requires usp10.h.')
+    endif
   endif
 
   gdi_deps_found = true
-  foreach usplib : ['usp10', 'gdi32', 'rpcrt4', 'user32']
-    dep = cpp.find_library(usplib, required: get_option('gdi'))
+  gdi_libs = uniscribe ? ['usp10', 'gdi32', 'rpcrt4', 'user32'] : ['gdi32', 'user32']
+  foreach lib : gdi_libs
+    dep = cpp.find_library(lib, required: get_option('gdi'))
     gdi_deps_found = gdi_deps_found and dep.found()
     gdi_uniscribe_deps += dep
   endforeach
 
   if gdi_deps_found
-    conf.set('HAVE_UNISCRIBE', 1)
     conf.set('HAVE_GDI', 1)
+    if uniscribe
+      conf.set('HAVE_UNISCRIBE', 1)
+    endif
   endif
 endif
 
@@ -361,6 +369,13 @@ if host_machine.system() == 'darwin' and not get_option('coretext').disabled()
       error('CoreText was enabled explicitly, but required headers or frameworks are missing.')
     endif
   endif
+endif
+
+if not get_option('directwrite_shaper')
+  conf.set('HB_NO_DIRECTWRITE_SHAPE', 1)
+endif
+if not get_option('coretext_shaper')
+  conf.set('HB_NO_CORETEXT_SHAPE', 1)
 endif
 
 # threads
@@ -497,14 +512,19 @@ build_summary = {
      'FreeType': conf.get('HAVE_FREETYPE', 0) == 1,
      'Fontations': conf.get('HAVE_FONTATIONS', 0) == 1,
     },
+  'Platform font integrations':
+    {'CoreText': conf.get('HAVE_CORETEXT', 0) == 1,
+     'DirectWrite': conf.get('HAVE_DIRECTWRITE', 0) == 1,
+     'GDI': conf.get('HAVE_GDI', 0) == 1,
+    },
   'Additional shapers':
     {'Graphite2': conf.get('HAVE_GRAPHITE', 0) == 1,
      'WebAssembly (experimental)': conf.get('HAVE_WASM', 0) == 1,
     },
   'Platform / other shapers (not normally needed)':
-    {'CoreText': conf.get('HAVE_CORETEXT', 0) == 1,
-     'DirectWrite': conf.get('HAVE_DIRECTWRITE', 0) == 1,
-     'GDI/Uniscribe': (conf.get('HAVE_GDI', 0) == 1) and (conf.get('HAVE_UNISCRIBE', 0) == 1),
+    {'CoreText': conf.get('HAVE_CORETEXT', 0) == 1 and get_option('coretext_shaper'),
+     'DirectWrite': conf.get('HAVE_DIRECTWRITE', 0) == 1 and get_option('directwrite_shaper'),
+     'Uniscribe': conf.get('HAVE_UNISCRIBE', 0) == 1,
      'HarfRust': conf.get('HAVE_HARFRUST', 0) == 1,
      'kbts': conf.get('HAVE_KBTS', 0) == 1,
     },

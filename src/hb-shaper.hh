@@ -53,6 +53,17 @@ _hb_shapers_get ();
 template <typename Data, unsigned int WheresData, typename T>
 struct hb_shaper_lazy_loader_t;
 
+enum
+{
+  HB_SHAPERS_COUNT = 0
+#define HB_SHAPER_IMPLEMENT(Shaper) + 1
+#include "hb-shaper-list.hh"
+#undef HB_SHAPER_IMPLEMENT
+};
+
+/* CoreText and DirectWrite font functions share the shaper's lazy
+ * loaders even when the corresponding shaper is disabled. */
+#define HB_SHAPER_LIST_FOR_DATA
 #define HB_SHAPER_ORDER(Shaper) \
   HB_PASTE (HB_SHAPER_ORDER_, Shaper)
 enum hb_shaper_order_t
@@ -62,8 +73,6 @@ enum hb_shaper_order_t
       HB_SHAPER_ORDER (Shaper),
 #include "hb-shaper-list.hh"
 #undef HB_SHAPER_IMPLEMENT
-  _HB_SHAPERS_COUNT_PLUS_ONE,
-  HB_SHAPERS_COUNT = _HB_SHAPERS_COUNT_PLUS_ONE - 1,
 };
 
 template <enum hb_shaper_order_t order, typename Object> struct hb_shaper_object_data_type_t;
@@ -133,5 +142,7 @@ struct hb_shaper_object_dataset_t
 #include "hb-shaper-list.hh"
 #undef HB_SHAPER_IMPLEMENT
 };
+
+#undef HB_SHAPER_LIST_FOR_DATA
 
 #endif /* HB_SHAPER_HH */

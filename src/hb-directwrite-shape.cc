@@ -116,6 +116,8 @@ _hb_directwrite_shaper_font_data_destroy (hb_directwrite_font_data_t *data)
 }
 
 
+#ifndef HB_NO_DIRECTWRITE_SHAPE
+
 // Most of TextAnalysis is originally written by Bas Schouten for Mozilla project
 // but now is relicensed to MIT for HarfBuzz use
 class TextAnalysis : public IDWriteTextAnalysisSource, public IDWriteTextAnalysisSink
@@ -671,5 +673,7 @@ retry_getglyphs:
   return true;
 }
 
+
+#endif /* !HB_NO_DIRECTWRITE_SHAPE */
 
 #endif
