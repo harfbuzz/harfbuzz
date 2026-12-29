@@ -48,8 +48,16 @@
 # A leading mark can have its base in preceding text, also across ignorables.
 ../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+200B,U+0323;[0=0@-500,0+0#2]
 ../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+200B,U+200B,U+0323;[0=0@-500,0+0#2]
+../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0323,U+200B,U+0323;[0=0@-520,0+0#2|0=1@-500,0+0#2]
 ../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+200B,U+FF76;[6=0+620]
 ../fonts/b7a54931e76f67612381d6d9610717b157a7a243.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --direction=rtl;U+FF76,U+200B,U+0323;[0=1@-500,0+0#2|6=0+620]
+
+# The letter before a Syriac alaph can select its form without joining it.
+../fonts/0eced3d94c184cf7493c699dbe28567a7fc1fa85.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0715,U+0710;[2=1+930#3|10=0+539#2]
+../fonts/0eced3d94c184cf7493c699dbe28567a7fc1fa85.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0718,U+0710;[3=1+930#3|12=0+610#2]
+../fonts/0eced3d94c184cf7493c699dbe28567a7fc1fa85.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0710,U+0710;[3=1+930#3|1=0+930#2]
+../fonts/0eced3d94c184cf7493c699dbe28567a7fc1fa85.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0718,U+0712;[6=1+958#2|12=0+610#2]
+../fonts/0eced3d94c184cf7493c699dbe28567a7fc1fa85.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0710;[1=0+930#2]
 
 # A leading V or T joins a syllable at the end of preceding text.
 ../fonts/7e14e7883ed152baa158b80e207b66114c823a8b.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --script=hang;U+1161;[0=0+1000#2]

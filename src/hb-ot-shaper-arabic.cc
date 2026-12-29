@@ -340,6 +340,11 @@ arabic_joining (hb_buffer_t *buffer, bool reversed)
         if (this_type >= JOINING_TYPE_R)
 	  buffer->unsafe_to_concat_from_outbuffer (0, i + 1);
       }
+      else if (unlikely (entry->curr_action == FIN2 || entry->curr_action == FIN3))
+      {
+	/* The previous letter selects this form of Alaph without joining it. */
+	buffer->unsafe_to_break (hb_min (prev, i), hb_max (prev, i) + 1);
+      }
       else
       {
 	if (this_type >= JOINING_TYPE_R ||

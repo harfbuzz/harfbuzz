@@ -741,19 +741,25 @@ hb_ensure_native_direction (hb_buffer_t *buffer)
   }
 }
 
-/* Text before the buffer can have the base for a mark that has nothing but
- * default ignorables before it.  This is in the direction we shape in. */
+/* Text before the buffer can have the base for marks that have nothing but
+ * default ignorables before them.  This is in the direction we shape in. */
 static void
-hb_flag_leading_mark (hb_buffer_t *buffer)
+hb_flag_leading_marks (hb_buffer_t *buffer)
 {
   const auto *info = buffer->info;
   const unsigned count = buffer->len;
 
-  unsigned i = 0;
-  while (i < count && unlikely (_hb_glyph_info_is_default_ignorable (&info[i])))
-    i++;
-  if (unlikely (i && i < count && _hb_glyph_info_is_unicode_mark (&info[i])))
-    buffer->unsafe_to_concat (0, i + 1);
+  unsigned end = 0;
+  for (unsigned i = 0; i < count; i++)
+  {
+    if (unlikely (_hb_glyph_info_is_default_ignorable (&info[i])))
+      continue;
+    if (likely (!_hb_glyph_info_is_unicode_mark (&info[i])))
+      break;
+    end = i + 1;
+  }
+  if (unlikely (end > 1))
+    buffer->unsafe_to_concat (0, end);
 }
 
 
@@ -1322,7 +1328,7 @@ hb_ot_shape_internal (hb_ot_shape_context_t *c)
   hb_form_clusters (c->buffer);
 
   hb_ensure_native_direction (c->buffer);
-  hb_flag_leading_mark (c->buffer);
+  hb_flag_leading_marks (c->buffer);
 
   if (c->plan->shaper->preprocess_text &&
       c->buffer->message(c->font, "start preprocess-text"))
