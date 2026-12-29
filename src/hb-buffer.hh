@@ -691,7 +691,8 @@ struct hb_buffer_t
   set_cluster (hb_glyph_info_t &inf, unsigned int cluster, unsigned int mask = 0)
   {
     if (inf.cluster != cluster)
-      inf.mask = (inf.mask & ~HB_GLYPH_FLAG_DEFINED) | (mask & HB_GLYPH_FLAG_DEFINED);
+      inf.mask &= ~HB_GLYPH_FLAG_DEFINED;
+    inf.mask |= mask & HB_GLYPH_FLAG_DEFINED;
     inf.cluster = cluster;
   }
   void
