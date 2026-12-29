@@ -122,6 +122,13 @@ struct hb_buffer_t
   hb_buffer_scratch_flags_t scratch_flags; /* Have space-fallback, etc. */
   unsigned int max_len; /* Maximum allowed len. */
   int max_ops; /* Maximum allowed operations. */
+
+  /* While applying a lookup, the glyphs known to be all flagged
+   * unsafe-to-concat, counting the out-buffer and the rest of the buffer
+   * as one. Copying glyphs to the out-buffer doesn't move them. */
+  bool track_concat;
+  unsigned int concat_start;
+  unsigned int concat_end;
   /* The bits here reflect current allocations of the bytes in glyph_info_t's var1 and var2. */
 
 
@@ -320,6 +327,7 @@ struct hb_buffer_t
       pinfo++;
     }
 
+    if (num_in != num_out) forget_concat ();
     idx  += num_in;
     out_len += num_out;
     return true;
@@ -336,6 +344,7 @@ struct hb_buffer_t
   {
     if (unlikely (!make_room_for (0, 1))) return false;
 
+    forget_concat ();
     out_info[out_len] = glyph_info;
 
     out_len++;
@@ -384,7 +393,7 @@ struct hb_buffer_t
     return true;
   }
   /* Advance idx without copying to output. */
-  void skip_glyph () { idx++; }
+  void skip_glyph () { forget_concat (); idx++; }
   void add_masks (hb_mask_t mask)
   {
     for (unsigned int j = 0; j < len; j++)
@@ -551,6 +560,45 @@ struct hb_buffer_t
 		      start, end,
 		      true);
   }
+  void start_tracking_concat () { track_concat = true; forget_concat (); }
+  void stop_tracking_concat () { track_concat = false; }
+  /* Glyphs were added, removed, or lost flags. */
+  void forget_concat () { concat_start = concat_end = 0; }
+
+  /* Lookups flag much the same glyphs over and over. Flag the new ones.
+   * Not worth it for short ranges. */
+  HB_NEVER_INLINE
+  void _track_unsafe_to_concat (unsigned int start, unsigned int end, bool from_out_buffer)
+  {
+    end = hb_min (end, len);
+    unsigned out_count = have_output ? out_len : 0;
+    unsigned in_start = have_output ? idx : 0;
+    if (!(from_out_buffer && have_output)) start = start - in_start + out_count;
+    end = end - in_start + out_count;
+    if (unlikely ((int) start >= (int) end)) return;
+
+    unsigned new_start = start, new_end = end;
+    if (concat_start <= start && start <= concat_end)
+    {
+      if (end <= concat_end) return;
+      new_start = concat_end;
+      start = concat_start;
+    }
+    else if (concat_start <= end && end <= concat_end)
+    {
+      new_end = concat_start;
+      end = concat_end;
+    }
+    if (unlikely (!_charge_glyph_flags (new_end - new_start))) return;
+    concat_start = start;
+    concat_end = end;
+
+    unsigned i = new_start;
+    for (; i < hb_min (new_end, out_count); i++)
+      out_info[i].mask |= HB_GLYPH_FLAG_UNSAFE_TO_CONCAT;
+    for (; i < new_end; i++)
+      info[i - out_count + in_start].mask |= HB_GLYPH_FLAG_UNSAFE_TO_CONCAT;
+  }
 #ifndef HB_OPTIMIZE_SIZE
   HB_ALWAYS_INLINE
 #endif
@@ -558,6 +606,11 @@ struct hb_buffer_t
   {
     if (likely ((flags & HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT) == 0))
       return;
+    if (track_concat && end - start > 2)
+    {
+      _track_unsafe_to_concat (start, end, false);
+      return;
+    }
     _set_glyph_flags (HB_GLYPH_FLAG_UNSAFE_TO_CONCAT,
 		      start, end,
 		      false);
@@ -586,6 +639,11 @@ struct hb_buffer_t
   {
     if (likely ((flags & HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT) == 0))
       return;
+    if (track_concat && (have_output ? out_len - idx : 0) + end - start > 2)
+    {
+      _track_unsafe_to_concat (start, end, true);
+      return;
+    }
     _set_glyph_flags (HB_GLYPH_FLAG_UNSAFE_TO_CONCAT,
 		      start, end,
 		      false, true);

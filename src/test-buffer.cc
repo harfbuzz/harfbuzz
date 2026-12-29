@@ -170,11 +170,63 @@ test_long_flag_ranges ()
   hb_buffer_destroy (buffer);
 }
 
+static void
+check_concat_flags (hb_buffer_t *buffer, unsigned start, unsigned end)
+{
+  for (unsigned i = 0; i < buffer->out_len + (buffer->len - buffer->idx); i++)
+  {
+    const hb_glyph_info_t &info = i < buffer->out_len ? buffer->out_info[i] :
+				  buffer->info[buffer->idx + (i - buffer->out_len)];
+    hb_always_assert (bool (info.mask & HB_GLYPH_FLAG_UNSAFE_TO_CONCAT) == (i >= start && i < end));
+  }
+}
+
+static void
+test_repeated_concat_ranges ()
+{
+  const unsigned count = 4096;
+  hb_buffer_t *buffer = hb_buffer_create ();
+  buffer->flags = HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT;
+  for (unsigned i = 0; i < count; i++)
+    hb_buffer_add (buffer, 'a', i);
+  hb_always_assert (buffer->successful);
+  buffer->clear_glyph_flags ();
+  buffer->have_output = true;
+  buffer->out_info = buffer->info;
+  buffer->start_tracking_concat ();
+
+  /* A lookup looking back to the start at each glyph flags each one once. */
+  buffer->max_ops = count + 16;
+  for (unsigned i = 0; i < count - 2000; i++)
+  {
+    buffer->unsafe_to_concat_from_outbuffer (0, buffer->idx + 1);
+    buffer->idx++;
+    buffer->out_len++;
+  }
+  hb_always_assert (buffer->successful);
+  check_concat_flags (buffer, 0, count - 2000);
+
+  /* Looking ahead extends the range. */
+  buffer->unsafe_to_concat (buffer->idx, buffer->idx + 100);
+  buffer->unsafe_to_concat (buffer->idx + 50, buffer->idx + 200);
+  check_concat_flags (buffer, 0, count - 1800);
+
+  /* Dropping a glyph moves the ones after it. */
+  buffer->skip_glyph ();
+  buffer->unsafe_to_concat (buffer->idx, buffer->idx + 200);
+  hb_always_assert (buffer->successful);
+  check_concat_flags (buffer, 0, count - 1800);
+
+  buffer->stop_tracking_concat ();
+  hb_buffer_destroy (buffer);
+}
+
 int
 main (int argc HB_UNUSED, char **argv HB_UNUSED)
 {
   test_cluster_flag_ranges ();
   test_output_flag_ranges ();
   test_long_flag_ranges ();
+  test_repeated_concat_ranges ();
   return 0;
 }

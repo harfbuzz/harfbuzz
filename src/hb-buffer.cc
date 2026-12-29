@@ -671,6 +671,8 @@ hb_buffer_t::merge_clusters_impl (unsigned int start,
   if (unlikely (!successful))
     return;
 
+  forget_concat ();
+
   unsigned int cluster = info[start].cluster;
   unsigned int max_cluster = cluster;
   /* Flags of the cluster that all will move to. Its glyphs can be
@@ -729,6 +731,8 @@ hb_buffer_t::merge_out_clusters_impl (unsigned int start,
   /* Callers keep merging after the buffer has failed; don't walk then. */
   if (unlikely (!successful))
     return;
+
+  forget_concat ();
 
   unsigned int cluster = out_info[start].cluster;
   unsigned int max_cluster = cluster;

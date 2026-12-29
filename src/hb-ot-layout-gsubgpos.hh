@@ -2392,6 +2392,7 @@ static inline bool ligate_input (hb_ot_apply_context_t *c,
   hb_buffer_t *buffer = c->buffer;
 
   buffer->merge_clusters (buffer->idx, match_end);
+  buffer->forget_concat (); /* We drop glyphs below. */
 
   /* - If a base and one or more marks ligate, consider that as a base, NOT
    *   ligature, such that all following marks can still attach to it.
