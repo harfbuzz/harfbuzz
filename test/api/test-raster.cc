@@ -161,6 +161,26 @@ test_subpixel_edge (void)
   g_assert_cmpint (pixel_at (img, 3, 16), ==, 255);
 
   hb_raster_image_destroy (img);
+
+  /* Carry fractional coverage into the second eight-pixel block and
+   * the scalar tail.  The shorter box starts and ends in different
+   * blocks, so the running sum changes in both. */
+  draw_rect (rdr, 0.f, 0.f, 17.5f, 0.5f);
+  draw_rect (rdr, 3.f, 0.5f, 12.f, 0.75f);
+  img = hb_raster_draw_render (rdr);
+  g_assert_nonnull (img);
+  for (int x = 0; x < 17; x++)
+    g_assert_cmpint (pixel_at (img, x, 0), ==, x >= 3 && x < 12 ? 191 : 128);
+  g_assert_cmpint (pixel_at (img, 17, 0), ==, 64);
+  hb_raster_image_destroy (img);
+
+  /* Halfway between fixed-point coordinates, both edges round right. */
+  draw_rect (rdr, -64.5f / 256.f, 0.f, 64.5f / 256.f, 1.f);
+  img = hb_raster_draw_render (rdr);
+  g_assert_nonnull (img);
+  g_assert_cmpint (pixel_at (img, -1, 0), ==, 64);
+  g_assert_cmpint (pixel_at (img,  0, 0), ==, 65);
+  hb_raster_image_destroy (img);
   hb_raster_draw_destroy (rdr);
 }
 
@@ -1767,6 +1787,38 @@ test_paint_linear_gradient_hard_stop_transition (void)
   g_assert_cmpuint (buf[3], ==, 255);
 
   hb_raster_image_destroy (img);
+
+  /* Turn the gradient upright.  The color is constant along each
+   * row but the clip covers only half the first pixel.  Exercise
+   * both direct interpolation and the lookup table. */
+  const unsigned sizes[] = {4, 64};
+  for (unsigned size : sizes)
+  {
+    extents = {0, 0, size, size, size * 4 + 1};
+    hb_raster_paint_set_extents (paint, &extents);
+    void *draw_data;
+    hb_paint_push_clip_path_start (funcs, paint, &draw_data);
+    g_assert_nonnull (draw_data);
+    draw_rect ((hb_raster_draw_t *) draw_data, 0.5f, 0.f, size, size);
+    hb_paint_push_clip_path_end (funcs, paint);
+    hb_paint_linear_gradient (funcs, paint, &line,
+			      0.f, 0.f, 0.f, size, 1.f, 0.f);
+    hb_paint_pop_clip (funcs, paint);
+
+    img = hb_raster_paint_render (paint);
+    g_assert_nonnull (img);
+    buf = hb_raster_image_get_buffer (img);
+    for (unsigned y = 0; y < size; y++)
+      for (unsigned x = 0; x < size; x++)
+      {
+	const uint8_t *p = buf + y * extents.stride + x * 4;
+	unsigned alpha = x ? 255 : 128;
+	g_assert_cmpuint (p[0], ==, y < size / 2 ? alpha : 0);
+	g_assert_cmpuint (p[2], ==, y < size / 2 ? 0 : alpha);
+	g_assert_cmpuint (p[3], ==, alpha);
+      }
+    hb_raster_image_destroy (img);
+  }
   hb_raster_paint_destroy (paint);
 }
 

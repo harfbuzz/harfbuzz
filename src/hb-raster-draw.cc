@@ -599,6 +599,30 @@ transform_point (const hb_raster_draw_t *draw,
   hb_raster_draw_transform_point (draw, x, y, tx, ty);
 }
 
+#ifdef HB_RASTER_SSE2
+/* Round four coordinates to fixed point as hb_clamp_to<int32_t> (roundf (...))
+ * does, including ties toward positive infinity. */
+static HB_ALWAYS_INLINE __m128i
+round_segment_coords (__m128 coords)
+{
+  __m128 xy = _mm_mul_ps (coords, _mm_set1_ps (HB_RASTER_ONE_PIXEL));
+
+  /* MAXPS selects its second operand for NaN.  Zero the lanes at or
+   * above 2^31 before conversion and fill them with INT32_MAX below. */
+  __m128 high = _mm_cmpge_ps (xy, _mm_set1_ps (2147483648.f));
+  xy = _mm_max_ps (_mm_andnot_ps (high, xy), _mm_set1_ps (-2147483648.f));
+
+  /* Correct truncation using the signed fraction.  The integer part
+   * converts back to float exactly, even for large inputs, since
+   * floats that large are already integral. */
+  __m128i base = _mm_cvttps_epi32 (xy);
+  __m128 frac = _mm_sub_ps (xy, _mm_cvtepi32_ps (base));
+  base = _mm_sub_epi32 (base, _mm_castps_si128 (_mm_cmpge_ps (frac, _mm_set1_ps (0.5f))));
+  base = _mm_add_epi32 (base, _mm_castps_si128 (_mm_cmplt_ps (frac, _mm_set1_ps (-0.5f))));
+  return _mm_or_si128 (base, _mm_srli_epi32 (_mm_castps_si128 (high), 1));
+}
+#endif
+
 static void
 emit_segment (hb_raster_draw_t *draw,
 	      float x0, float y0,
@@ -607,10 +631,18 @@ emit_segment (hb_raster_draw_t *draw,
   if (unlikely (draw->edges_left <= 0))
     return;
 
+#ifdef HB_RASTER_SSE2
+  __m128i xy = round_segment_coords (_mm_set_ps (y1, x1, y0, x0));
+  int32_t X0 = _mm_cvtsi128_si32 (xy);
+  int32_t Y0 = _mm_cvtsi128_si32 (_mm_srli_si128 (xy, 4));
+  int32_t X1 = _mm_cvtsi128_si32 (_mm_srli_si128 (xy, 8));
+  int32_t Y1 = _mm_cvtsi128_si32 (_mm_srli_si128 (xy, 12));
+#else
   int32_t X0 = hb_clamp_to<int32_t> (roundf (x0 * HB_RASTER_ONE_PIXEL));
   int32_t Y0 = hb_clamp_to<int32_t> (roundf (y0 * HB_RASTER_ONE_PIXEL));
   int32_t X1 = hb_clamp_to<int32_t> (roundf (x1 * HB_RASTER_ONE_PIXEL));
   int32_t Y1 = hb_clamp_to<int32_t> (roundf (y1 * HB_RASTER_ONE_PIXEL));
+#endif
 
   if (Y0 == Y1) return; /* horizontal — skip */
 
@@ -1563,17 +1595,24 @@ sweep_row_to_alpha (uint8_t *__restrict row_buf,
   __m128i clamp_v = _mm_set1_epi32 (HB_RASTER_FULL_COVERAGE);
   __m128i bias_v  = _mm_set1_epi32 (HB_RASTER_FULL_COVERAGE / 2);
   __m128i zero_v  = _mm_setzero_si128 ();
+  __m128i carry = zero_v;
   for (; x + 7 <= x_max; x += 8)
   {
-    int32_t ctmp[8];
-    for (unsigned i = 0; i < 8; i++)
-    {
-      cover_accum += cover[x + i];
-      ctmp[i] = cover_accum * cover_scale;
-    }
+    /* Sum the cover deltas within this block, then add the previous
+     * block's last sum.  Even a partial sum fits in int16_t: each of
+     * at most 127 active edges spans at most ONE_PIXEL vertically. */
+    __m128i v = _mm_loadu_si128 ((const __m128i *) (const void *) (cover + x));
+    v = _mm_add_epi16 (v, _mm_slli_si128 (v, 2));
+    v = _mm_add_epi16 (v, _mm_slli_si128 (v, 4));
+    v = _mm_add_epi16 (v, _mm_slli_si128 (v, 8));
+    v = _mm_add_epi16 (v, carry);
+    carry = _mm_shuffle_epi32 (_mm_shufflehi_epi16 (v, 0xff), 0xff);
 
-    __m128i c0  = _mm_loadu_si128 ((__m128i *) (void *) (ctmp + 0));
-    __m128i c1  = _mm_loadu_si128 ((__m128i *) (void *) (ctmp + 4));
+    /* Put each signed sum in the high half of a 32-bit lane.  The
+     * arithmetic shift sign-extends it and leaves it scaled by
+     * 2 * ONE_PIXEL. */
+    __m128i c0  = _mm_srai_epi32 (_mm_unpacklo_epi16 (zero_v, v), 15 - HB_RASTER_PIXEL_BITS);
+    __m128i c1  = _mm_srai_epi32 (_mm_unpackhi_epi16 (zero_v, v), 15 - HB_RASTER_PIXEL_BITS);
     __m128i a0  = _mm_loadu_si128 ((__m128i *) (void *) (area + x));
     __m128i a1  = _mm_loadu_si128 ((__m128i *) (void *) (area + x + 4));
 
@@ -1601,6 +1640,7 @@ sweep_row_to_alpha (uint8_t *__restrict row_buf,
     _mm_storeu_si128 ((__m128i *) (void *) (area + x + 4), zero_v);
     _mm_storeu_si128 ((__m128i *) (void *) (cover + x),    zero_v);
   }
+  cover_accum = _mm_cvtsi128_si32 (_mm_srai_epi32 (carry, 16));
 #endif
 
   for (; x <= x_max; x++)
