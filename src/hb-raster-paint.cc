@@ -1472,6 +1472,33 @@ hb_raster_paint_linear_gradient (hb_paint_funcs_t *pfuncs HB_UNUSED,
     int ox = surf->extents.x_origin;
     int oy = surf->extents.y_origin;
 
+    /* A vertical gradient has one color per row if glyph y does not
+     * change as we step across it.  Only drop the x term if gx - gx0
+     * stays finite, since infinity times zero would give NaN.  The
+     * initial pixel coordinates are bounded by twice UINT_MAX and
+     * there are at most UINT_MAX steps. */
+    const float limit = std::numeric_limits<float>::max () / (16.f * UINT_MAX);
+    if (dx == 0.f && inv_yx == 0.f &&
+	fabsf (inv_xx) <= limit && fabsf (inv_xy) <= limit &&
+	fabsf (inv_x0) <= limit && fabsf (gx0) <= limit)
+    {
+      for (unsigned py = clip.min_y; py < clip.max_y; py++)
+      {
+	float gy = inv_yy * ((float) ((int64_t) py + oy) + 0.5f) + inv_y0;
+	float proj_t = ((gy - gy0) * dy) * inv_denom;
+	uint32_t color = use_lut ? lookup_gradient_lut (lut, proj_t, extend)
+				 : evaluate_color_line (stops, len, proj_t, extend);
+	hb_raster_pixel_t *row = (hb_raster_pixel_t *) (surf->buffer.arrayZ + py * stride);
+	const uint8_t *mask = clip.is_rect ? nullptr : clip.alpha.arrayZ + py * clip.stride;
+	for (unsigned px = clip.min_x; px < clip.max_x; px++)
+	{
+	  uint32_t src = mask ? hb_raster_alpha_mul (color, mask[px]) : color;
+	  row[px] = hb_raster_pixel_t (hb_raster_src_over (src, (uint32_t) row[px]));
+	}
+      }
+      return;
+    }
+
     if (clip.is_rect)
     {
       for (unsigned py = clip.min_y; py < clip.max_y; py++)
