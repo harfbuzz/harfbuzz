@@ -173,6 +173,14 @@ test_subpixel_edge (void)
     g_assert_cmpint (pixel_at (img, x, 0), ==, x >= 3 && x < 12 ? 191 : 128);
   g_assert_cmpint (pixel_at (img, 17, 0), ==, 64);
   hb_raster_image_destroy (img);
+
+  /* Halfway between fixed-point coordinates, both edges round right. */
+  draw_rect (rdr, -64.5f / 256.f, 0.f, 64.5f / 256.f, 1.f);
+  img = hb_raster_draw_render (rdr);
+  g_assert_nonnull (img);
+  g_assert_cmpint (pixel_at (img, -1, 0), ==, 64);
+  g_assert_cmpint (pixel_at (img,  0, 0), ==, 65);
+  hb_raster_image_destroy (img);
   hb_raster_draw_destroy (rdr);
 }
 

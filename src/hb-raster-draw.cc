@@ -599,6 +599,30 @@ transform_point (const hb_raster_draw_t *draw,
   hb_raster_draw_transform_point (draw, x, y, tx, ty);
 }
 
+#ifdef HB_RASTER_SSE2
+/* Round four coordinates to fixed point as hb_clamp_to<int32_t> (roundf (...))
+ * does, including ties toward positive infinity. */
+static HB_ALWAYS_INLINE __m128i
+round_segment_coords (__m128 coords)
+{
+  __m128 xy = _mm_mul_ps (coords, _mm_set1_ps (HB_RASTER_ONE_PIXEL));
+
+  /* MAXPS selects its second operand for NaN.  Zero the lanes at or
+   * above 2^31 before conversion and fill them with INT32_MAX below. */
+  __m128 high = _mm_cmpge_ps (xy, _mm_set1_ps (2147483648.f));
+  xy = _mm_max_ps (_mm_andnot_ps (high, xy), _mm_set1_ps (-2147483648.f));
+
+  /* Correct truncation using the signed fraction.  The integer part
+   * converts back to float exactly, even for large inputs, since
+   * floats that large are already integral. */
+  __m128i base = _mm_cvttps_epi32 (xy);
+  __m128 frac = _mm_sub_ps (xy, _mm_cvtepi32_ps (base));
+  base = _mm_sub_epi32 (base, _mm_castps_si128 (_mm_cmpge_ps (frac, _mm_set1_ps (0.5f))));
+  base = _mm_add_epi32 (base, _mm_castps_si128 (_mm_cmplt_ps (frac, _mm_set1_ps (-0.5f))));
+  return _mm_or_si128 (base, _mm_srli_epi32 (_mm_castps_si128 (high), 1));
+}
+#endif
+
 static void
 emit_segment (hb_raster_draw_t *draw,
 	      float x0, float y0,
@@ -607,10 +631,18 @@ emit_segment (hb_raster_draw_t *draw,
   if (unlikely (draw->edges_left <= 0))
     return;
 
+#ifdef HB_RASTER_SSE2
+  __m128i xy = round_segment_coords (_mm_set_ps (y1, x1, y0, x0));
+  int32_t X0 = _mm_cvtsi128_si32 (xy);
+  int32_t Y0 = _mm_cvtsi128_si32 (_mm_srli_si128 (xy, 4));
+  int32_t X1 = _mm_cvtsi128_si32 (_mm_srli_si128 (xy, 8));
+  int32_t Y1 = _mm_cvtsi128_si32 (_mm_srli_si128 (xy, 12));
+#else
   int32_t X0 = hb_clamp_to<int32_t> (roundf (x0 * HB_RASTER_ONE_PIXEL));
   int32_t Y0 = hb_clamp_to<int32_t> (roundf (y0 * HB_RASTER_ONE_PIXEL));
   int32_t X1 = hb_clamp_to<int32_t> (roundf (x1 * HB_RASTER_ONE_PIXEL));
   int32_t Y1 = hb_clamp_to<int32_t> (roundf (y1 * HB_RASTER_ONE_PIXEL));
+#endif
 
   if (Y0 == Y1) return; /* horizontal — skip */
 
