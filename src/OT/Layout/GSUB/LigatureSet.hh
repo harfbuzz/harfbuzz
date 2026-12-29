@@ -148,12 +148,11 @@ struct LigatureSet
       if (unlikely (lig.component.lenP1 <= 1) ||
 	  lig.component.arrayZ[0] == second)
       {
+	/* Flag for the ligatures that failed first, as applying moves idx. */
+	if (unsafe_to_concat)
+	  c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to);
 	if (lig.apply (c))
-	{
-	  if (unsafe_to_concat)
-	    c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to);
 	  return_trace (true);
-	}
       }
       else if (likely (lig.component.lenP1 > 1))
         unsafe_to_concat = true;

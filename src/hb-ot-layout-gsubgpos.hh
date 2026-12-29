@@ -3765,10 +3765,16 @@ struct RuleSetOf
 		     unsafe_to_concat = true;
 		     return false;
 		   })
-      | hb_map ([&] (const RuleType &_) { return _.apply (c, lookup_context); })
+      | hb_map ([&] (const RuleType &_)
+		{
+		  /* Flag for the rules that failed first, as applying moves idx. */
+		  if (unsafe_to_concat)
+		    c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to1);
+		  return _.apply (c, lookup_context);
+		})
       | hb_any
       ;
-      if (unsafe_to_concat)
+      if (unsafe_to_concat && !ret)
 	c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to1);
       return_trace (ret);
     }
@@ -3804,12 +3810,11 @@ struct RuleSetOf
 	      match_input (*second, input.arrayZ[1], input_data)))
 	   )
 	{
+	  /* Flag for the rules that failed first, as applying moves idx. */
+	  if (unsafe_to != (unsigned) -1)
+	    c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to);
 	  if (r.apply (c, lookup_context))
-	  {
-	    if (unsafe_to != (unsigned) -1)
-	      c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to);
 	    return_trace (true);
-	  }
 	}
 	else
 	  unsafe_to = unsafe_to2;
@@ -5432,10 +5437,16 @@ struct ChainRuleSetOf
 		     unsafe_to_concat = true;
 		     return false;
 		   })
-      | hb_map ([&] (const ChainRuleType &_) { return _.apply (c, lookup_context); })
+      | hb_map ([&] (const ChainRuleType &_)
+		{
+		  /* Flag for the rules that failed first, as applying moves idx. */
+		  if (unsafe_to_concat)
+		    c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to1);
+		  return _.apply (c, lookup_context);
+		})
       | hb_any
       ;
-      if (unsafe_to_concat)
+      if (unsafe_to_concat && !ret)
 	c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to1);
       return_trace (ret);
     }
@@ -5481,12 +5492,11 @@ struct ChainRuleSetOf
 	     (lookahead.len <= 2 - lenP1 || !match_lookahead ||
 	      match_lookahead (*second, lookahead.arrayZ[2 - lenP1], lookahead_data))))
 	{
+	  /* Flag for the rules that failed first, as applying moves idx. */
+	  if (unsafe_to != (unsigned) -1)
+	    c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to);
 	  if (r.apply (c, lookup_context))
-	  {
-	    if (unsafe_to != (unsigned) -1)
-	      c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to);
 	    return_trace (true);
-	  }
 	}
 	else
 	  unsafe_to = unsafe_to2;
