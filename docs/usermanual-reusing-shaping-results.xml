@@ -160,7 +160,22 @@ hb_buffer_set_unsafe_to_concat_mode (buf, HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLA
     </para>
     <para>
       Say you have the result for a text, and then some characters in
-      the middle of that text change. To update the result:
+      the middle of that text change. Keep the same font, direction,
+      script, language, and mode. Count a change in the features that
+      apply to a character as a change to that character, even if the
+      text itself stays the same.
+    </para>
+    <para>
+      Feature ranges use cluster values. For example, if
+      <literal>liga[3:5]=0</literal> disables the ligature in
+      <literal>xxxfa</literal>, inserting <literal>xx</literal> at the
+      start moves the range to <literal>liga[5:7]=0</literal>. If you
+      keep the old range, you must reshape the <literal>fa</literal> too.
+      The features must stay the same on the overlap as well as on
+      the text whose glyphs you reuse.
+    </para>
+    <para>
+      Follow these steps to update the result.
     </para>
     <orderedlist>
       <listitem>
@@ -173,7 +188,20 @@ hb_buffer_set_unsafe_to_concat_mode (buf, HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLA
       </listitem>
       <listitem>
 	<para>
-	  Shape the new text between the two.
+	  Shape the new text between the two. Use the cluster values
+	  of the new text, or adjust the feature ranges if you number
+	  clusters from zero in the piece you shape.
+	</para>
+	<para>
+	  At an original edge of the run, keep its context and its
+	  <literal>HB_BUFFER_FLAG_BOT</literal> or
+	  <literal>HB_BUFFER_FLAG_EOT</literal> setting. At a cut inside
+	  the run, clear the flag for that end and omit the context
+	  beyond the cut. For example, for a piece strictly inside a
+	  UTF-8 run, pass just its bytes to
+	  <function>hb_buffer_add_utf8()</function> with an item offset
+	  of zero. Passing the whole string with an offset and length
+	  supplies the surrounding text as context.
 	</para>
       </listitem>
       <listitem>
@@ -191,8 +219,10 @@ hb_buffer_set_unsafe_to_concat_mode (buf, HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLA
 	<para>
 	  If you found what you need on both sides, replace the old
 	  glyphs between the two boundaries of step 1 with the new
-	  result. Adjust the cluster values of the glyphs after them if
-	  the length of the text changed.
+	  result. If you numbered clusters from zero in that piece,
+	  add its starting offset to the new cluster values. Adjust the
+	  cluster values of the glyphs after the piece if the length of
+	  the text changed.
 	</para>
       </listitem>
       <listitem>
@@ -216,9 +246,7 @@ hb_buffer_set_unsafe_to_concat_mode (buf, HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLA
     <itemizedlist>
       <listitem>
 	<para>
-	  Everything except for the text must be the same for both
-	  results: the font, direction, script, language, features, and
-	  mode. The mode is not part of the result, so remember it if
+	  The mode is not part of the result, so remember it if
 	  you keep results from both modes.
 	</para>
       </listitem>

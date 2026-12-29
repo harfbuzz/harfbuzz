@@ -51,6 +51,87 @@ test_overlap (void)
   hb_font_destroy (font);
 }
 
+static hb_buffer_t *
+shape_run (hb_font_t *font, const hb_codepoint_t *text, unsigned len,
+           unsigned post_context, const hb_feature_t *feature)
+{
+  hb_buffer_t *buffer = hb_buffer_create ();
+  hb_buffer_add_utf32 (buffer, text, len + post_context, 0, len);
+  hb_buffer_guess_segment_properties (buffer);
+  hb_buffer_set_flags (buffer, HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT);
+  hb_buffer_set_unsafe_to_concat_mode (buffer, HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLAP);
+  g_assert_true (hb_shape_full (font, buffer, feature, feature ? 1 : 0, NULL));
+  g_assert_true (hb_buffer_allocation_successful (buffer));
+  return buffer;
+}
+
+static void
+assert_clear (hb_buffer_t *buffer, unsigned index)
+{
+  g_assert_cmpuint (index, <, hb_buffer_get_length (buffer));
+  g_assert_false (hb_glyph_info_get_glyph_flags (hb_buffer_get_glyph_infos (buffer, NULL) + index) &
+                  HB_GLYPH_FLAG_UNSAFE_TO_CONCAT);
+}
+
+static void
+test_overlap_feature_range (void)
+{
+  hb_face_t *face = hb_test_open_font_file ("../shape/data/in-house/fonts/unsafe-to-concat-overlap.ttf");
+  hb_font_t *font = hb_font_create (face);
+  hb_face_destroy (face);
+
+  /* Insert two x's before xx|x|fa. Keep liga disabled on the reused fa. */
+  const hb_codepoint_t text[] = {'x', 'x', 'x', 'x', 'x', 'f', 'a'};
+  hb_feature_t liga = {HB_TAG ('l','i','g','a'), 0, 3, 5};
+  hb_buffer_t *old = shape_run (font, text + 2, 5, 0, &liga);
+  assert_clear (old, 2);
+  assert_clear (old, 3);
+  liga.start += 2;
+  liga.end += 2;
+  hb_buffer_t *partial = shape_run (font, text, 5, 0, &liga);
+  hb_buffer_t *whole = shape_run (font, text, 7, 0, &liga);
+  assert_clear (partial, 4);
+  hb_buffer_append (partial, old, 3, -1);
+  unsigned len;
+  hb_glyph_info_t *info = hb_buffer_get_glyph_infos (partial, &len);
+  for (unsigned i = 5; i < len; i++)
+    info[i].cluster += 2;
+  g_assert_cmpint (hb_buffer_diff (partial, whole, (hb_codepoint_t) -1, 0) &
+                   ~HB_BUFFER_DIFF_FLAG_GLYPH_FLAGS_MISMATCH, ==, 0);
+  hb_buffer_destroy (whole);
+  hb_buffer_destroy (partial);
+  hb_buffer_destroy (old);
+  hb_font_destroy (font);
+}
+
+static void
+test_overlap_post_context (void)
+{
+  hb_face_t *face = hb_test_open_font_file ("../shape/data/in-house/fonts/unsafe-to-concat-overlap-joining.ttf");
+  hb_font_t *font = hb_font_create (face);
+  hb_face_destroy (face);
+
+  /* Replace the first space with alef. The beh outside the run must
+   * stay after the final space, or it would join the overlap beh. */
+  hb_codepoint_t text[] = {' ', 0x0628, ' ', 0x0628};
+  hb_buffer_t *old = shape_run (font, text, 3, 1, NULL);
+  assert_clear (old, 1);
+  assert_clear (old, 0);
+  text[0] = 0x0627;
+  hb_buffer_t *partial = shape_run (font, text, 2, 0, NULL);
+  hb_buffer_t *whole = shape_run (font, text, 3, 1, NULL);
+  assert_clear (partial, 0);
+  /* In RTL the reused suffix comes first in the buffer. */
+  hb_buffer_set_length (old, 1);
+  hb_buffer_append (old, partial, 0, -1);
+  g_assert_cmpint (hb_buffer_diff (old, whole, (hb_codepoint_t) -1, 0) &
+                   ~HB_BUFFER_DIFF_FLAG_GLYPH_FLAGS_MISMATCH, ==, 0);
+  hb_buffer_destroy (whole);
+  hb_buffer_destroy (partial);
+  hb_buffer_destroy (old);
+  hb_font_destroy (font);
+}
+
 #if !defined(HB_NO_BUFFER_VERIFY) && !defined(HB_NO_BUFFER_MESSAGE)
 /* Simulate an under-marked boundary in the original run. The verifier's
  * buffers do not inherit the message callback. */
@@ -111,6 +192,8 @@ main (int argc, char **argv)
   hb_test_init (&argc, &argv);
 #ifndef HB_NO_OT_SHAPE
   hb_test_add (test_overlap);
+  hb_test_add (test_overlap_feature_range);
+  hb_test_add (test_overlap_post_context);
 #if !defined(HB_NO_BUFFER_VERIFY) && !defined(HB_NO_BUFFER_MESSAGE)
   hb_test_add (test_overlap_split);
   hb_test_add (test_overlap_edit);

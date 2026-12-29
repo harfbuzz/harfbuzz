@@ -397,12 +397,18 @@ hb_buffer_get_flags (const hb_buffer_t *buffer);
  *
  * In overlap mode, let | denote a cluster boundary clear of the flag and
  * [X] the shaped result of X. Given [A | M | B], where M is nonempty unchanged
- * text, shape A' M with the same font, properties, features, and mode. If its
+ * text, shape A' M with the same font, segment properties, and mode. If its
  * result is [A' | M], the old shaped B can be appended to obtain [A' M B].
  * The symmetric operation can reuse a prefix. The overlap must contain glyphs;
  * input consisting only of removed characters is insufficient. If the interior
  * boundary is unsafe, another one further into M that is clear in both results
  * will do. See [Updating a result][updating-a-result] for the full procedure.
+ *
+ * Keep the same features on the overlap and all reused text. Adjust feature
+ * ranges when cluster values shift. Treat changes in the features applied to
+ * a character as edits to that character. Preserve context and the BOT and
+ * EOT flags at original run edges only. At an interior cut, omit context
+ * beyond the cut and clear the corresponding flag.
  *
  * Clear boundaries also permit splitting, as with
  * #HB_GLYPH_FLAG_UNSAFE_TO_BREAK. They do not permit concatenating unrelated
