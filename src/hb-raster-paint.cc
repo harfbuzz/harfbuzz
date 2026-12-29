@@ -1477,7 +1477,7 @@ hb_raster_paint_linear_gradient (hb_paint_funcs_t *pfuncs HB_UNUSED,
      * stays finite, since infinity times zero would give NaN.  The
      * initial pixel coordinates are bounded by twice UINT_MAX and
      * there are at most UINT_MAX steps. */
-    const float limit = std::numeric_limits<float>::max () / (16.f * UINT_MAX);
+    const float limit = FLT_MAX / (16.f * UINT_MAX);
     if (dx == 0.f && inv_yx == 0.f &&
 	fabsf (inv_xx) <= limit && fabsf (inv_xy) <= limit &&
 	fabsf (inv_x0) <= limit && fabsf (gx0) <= limit)
