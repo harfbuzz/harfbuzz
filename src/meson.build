@@ -727,6 +727,7 @@ if not get_option('subset').disabled()
 endif
 
 hb_raster_sources = files(
+  'hb-raster-composite.cc',
   'hb-raster-image.cc',
   'hb-raster-image.hh',
   'hb-raster.hh',

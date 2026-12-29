@@ -1882,7 +1882,7 @@ static uint32_t
 ref_composite_pixel (uint32_t s, uint32_t d, hb_paint_composite_mode_t mode)
 {
   unsigned sa = s >> 24, da = d >> 24;
-  switch (mode)
+  switch ((unsigned) mode)
   {
   case HB_PAINT_COMPOSITE_MODE_CLEAR:     return 0u;
   case HB_PAINT_COMPOSITE_MODE_SRC:       return s;
@@ -1941,7 +1941,7 @@ ref_composite_pixel (uint32_t s, uint32_t d, hb_paint_composite_mode_t mode)
     for (int i = 0; i < 3; i++)
     {
       double sc = us[i], dc = ud[i];
-      switch (mode)
+      switch ((unsigned) mode)
       {
       case HB_PAINT_COMPOSITE_MODE_MULTIPLY:    bc[i] = sc * dc; break;
       case HB_PAINT_COMPOSITE_MODE_SCREEN:      bc[i] = sc + dc - sc * dc; break;
@@ -1977,39 +1977,38 @@ ref_composite_pixel (uint32_t s, uint32_t d, hb_paint_composite_mode_t mode)
   return (uint32_t) rb | ((uint32_t) rg << 8) | ((uint32_t) rr << 16) | ((uint32_t) oa << 24);
 }
 
-/* Exercise all 28 composite modes across SIMD and scalar-tail columns on an
- * odd-width, unaligned-stride surface covering transparent, opaque, and
- * semi-transparent pixels on both sides of piecewise blend thresholds. */
+/* Exercise all 28 modes on an odd-width surface with unaligned stride.
+ * The Porter-Duff loops cover two SIMD batches and a scalar tail per row. */
 static void
 test_paint_composite_modes (void)
 {
   const unsigned w = 11, h = 3, stride = 47; /* 2x4 SIMD + 3 tail; odd stride */
   /* 11 diverse premultiplied BGRA pixels repeated/shifted across 3 rows. */
   static const uint8_t src_row[11][4] = {
-    {  0,   0,   0,   0}, /* transparent */
-    { 40, 120, 200, 255}, /* opaque */
-    { 16,  60,  90, 128}, /* semi; sb*db=128 rounding boundary in SIMD lane */
-    {180,  90,  10, 200}, /* semi, high blue */
-    { 12, 170,  45, 190}, /* semi, high green */
-    { 64,  64, 192, 210}, /* semi, high red */
-    {  0,   0,   0, 255}, /* opaque black */
-    {255, 255, 255, 255}, /* opaque white */
-    { 17,  33,  51,  64}, /* low alpha */
-    { 16,  85,  17, 170}, /* mid alpha; sb*db=128 boundary in scalar tail */
-    {  1,   1,   1,   1}, /* minimal non-zero alpha */
+      {0, 0, 0, 0},	    /* transparent */
+      {40, 120, 200, 255},  /* opaque */
+      {16, 60, 90, 128},    /* semi; sb*db=128 rounding boundary */
+      {180, 90, 10, 200},   /* semi, high blue */
+      {12, 170, 45, 190},   /* semi, high green */
+      {64, 64, 192, 210},   /* semi, high red */
+      {0, 0, 0, 255},	    /* opaque black */
+      {255, 255, 255, 255}, /* opaque white */
+      {17, 33, 51, 64},	    /* low alpha */
+      {16, 85, 17, 170},    /* mid alpha; sb*db=128 rounding boundary */
+      {1, 1, 1, 1},	    /* minimal non-zero alpha */
   };
   static const uint8_t dst_row[11][4] = {
-    { 20,  50, 100, 150}, /* semi under transparent src */
-    {  0,   0,   0,   0}, /* transparent under opaque src */
-    {  8,  40, 160, 200}, /* semi; pairs with src_row[2] (16*8 = 128) */
-    { 25,  75, 125, 140}, /* darker than src in B, lighter in R */
-    {160,  30, 150, 180}, /* crosses overlay/soft-light 0.25/0.5 thresholds */
-    { 15, 200,  20, 220}, /* distinct channel ordering for HSL */
-    {255, 255, 255, 255}, /* opaque white */
-    {  0,   0,   0, 255}, /* opaque black */
-    { 90, 110,  70, 128}, /* rounding-edge alpha product */
-    {  8,  50,  90, 128}, /* pairs with src_row[9] (16*8 = 128) in tail */
-    {254, 127,  63, 254}, /* near-opaque */
+      {20, 50, 100, 150},   /* semi under transparent src */
+      {0, 0, 0, 0},	    /* transparent under opaque src */
+      {8, 40, 160, 200},    /* semi; pairs with src_row[2] (16*8 = 128) */
+      {25, 75, 125, 140},   /* darker than src in B, lighter in R */
+      {160, 30, 150, 180},  /* crosses overlay/soft-light 0.25/0.5 thresholds */
+      {15, 200, 20, 220},   /* distinct channel ordering for HSL */
+      {255, 255, 255, 255}, /* opaque white */
+      {0, 0, 0, 255},	    /* opaque black */
+      {90, 110, 70, 128},   /* rounding-edge alpha product */
+      {8, 50, 90, 128},	    /* pairs with src_row[9] (16*8 = 128) */
+      {254, 127, 63, 254},  /* near-opaque */
   };
 
   uint8_t src_px[w * h * 4], dst_px[w * h * 4];
@@ -2056,7 +2055,8 @@ test_paint_composite_modes (void)
     bool exact_int_mode = (mode <= HB_PAINT_COMPOSITE_MODE_LIGHTEN ||
 			   mode == HB_PAINT_COMPOSITE_MODE_HARD_LIGHT ||
 			   mode == HB_PAINT_COMPOSITE_MODE_DIFFERENCE ||
-			   mode == HB_PAINT_COMPOSITE_MODE_EXCLUSION);
+			   mode == HB_PAINT_COMPOSITE_MODE_EXCLUSION ||
+			   mode == HB_PAINT_COMPOSITE_MODE_MULTIPLY);
 
     for (unsigned y = 0; y < h; y++)
       for (unsigned x = 0; x < w; x++)
