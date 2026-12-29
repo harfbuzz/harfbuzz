@@ -481,6 +481,27 @@ main ()
   hb_raster_image_destroy (image);
   hb_blob_destroy (grid_blob);
 
+  /* A paint graph that pops more clips than it pushes must leave the
+   * full-coverage clip at the bottom of the stack in place, the way
+   * popping a group leaves the root surface in place.  An empty stack
+   * makes current_clip() hand out the shared Crap object, whose min and
+   * max bounds the paint loops walk over the surface buffer. */
+  hb_raster_paint_set_extents (paint, &root);
+  hb_paint_push_clip_rectangle (funcs, paint, 8.f, 8.f, 16.f, 16.f);
+  hb_always_assert (paint->clip_stack.length == 2);
+  hb_paint_pop_clip (funcs, paint);
+  hb_paint_pop_clip (funcs, paint);
+  hb_always_assert (paint->clip_stack.length == 1);
+  hb_paint_color (funcs, paint, false, HB_COLOR (255, 255, 255, 255));
+  image = hb_raster_paint_render (paint);
+  hb_always_assert (image);
+  hb_raster_image_get_extents (image, &extents);
+  pixels = hb_raster_image_get_buffer (image);
+  for (unsigned y = 0; y < root.height; y++)
+    for (unsigned x = 0; x < root.width * 4; x++)
+      hb_always_assert (pixels[y * extents.stride + x] == 255);
+  hb_raster_image_destroy (image);
+
   hb_raster_paint_destroy (paint);
   return 0;
 }

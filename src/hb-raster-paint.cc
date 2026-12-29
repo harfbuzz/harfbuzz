@@ -764,7 +764,13 @@ hb_raster_paint_pop_clip (hb_paint_funcs_t *pfuncs HB_UNUSED,
 			  void *user_data HB_UNUSED)
 {
   hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
-  if (!c->clip_stack.length) return;
+  /* The bottom of the stack is the full-coverage clip that
+   * ensure_initialized() pushes, not one a paint callback pushed, so
+   * keep it the way hb_raster_paint_pop_group() keeps the root
+   * surface.  Once it is gone current_clip() reads the shared Crap
+   * object instead, and the paint loops walk its min and max bounds
+   * over the surface buffer. */
+  if (c->clip_stack.length < 2) return;
   c->release_clip (c->clip_stack.pop ());
 }
 
