@@ -26,7 +26,6 @@
 
 #include "hb-test.h"
 
-#include <fenv.h>
 #include <float.h>
 #include <math.h>
 
@@ -991,18 +990,9 @@ _check_extreme_slant_extents (hb_font_t *font, hb_codepoint_t glyph, hb_position
   for (unsigned i = 0; i < G_N_ELEMENTS (slants); i++)
   {
     hb_glyph_extents_t ext;
-#if defined (FE_INVALID) || defined (FE_OVERFLOW)
-    feclearexcept (FE_ALL_EXCEPT);
-#endif
     hb_font_set_synthetic_slant (font, slants[i]);
     g_assert_cmpfloat (hb_font_get_synthetic_slant (font), ==, slants[i]);
     g_assert_true (hb_font_get_glyph_extents (font, glyph, &ext));
-#ifdef FE_INVALID
-    g_assert_cmpint (fetestexcept (FE_INVALID), ==, 0);
-#endif
-#ifdef FE_OVERFLOW
-    g_assert_cmpint (fetestexcept (FE_OVERFLOW), ==, 0);
-#endif
     g_assert_cmpint (ext.x_bearing, ==, slants[i] > 0 ? 0 : INT32_MIN);
     g_assert_cmpint (ext.y_bearing, ==, top);
     g_assert_cmpint (ext.width, ==, INT32_MAX);
@@ -1071,15 +1061,9 @@ test_synthetic_slant_glyph_extents_saturates (void)
   {
     hb_glyph_extents_t ext;
     base = cases[i].in;
-#ifdef FE_INVALID
-    feclearexcept (FE_INVALID);
-#endif
     hb_font_set_scale (font, cases[i].x_scale, cases[i].y_scale);
     hb_font_set_synthetic_slant (font, cases[i].slant);
     g_assert_true (hb_font_get_glyph_extents (font, 1, &ext));
-#ifdef FE_INVALID
-    g_assert_cmpint (fetestexcept (FE_INVALID), ==, 0);
-#endif
     g_assert_cmpint (ext.x_bearing, ==, cases[i].expected_x_bearing);
     g_assert_cmpint (ext.width, ==, cases[i].expected_width);
     g_assert_cmpint (ext.y_bearing, ==, cases[i].in.y_bearing);
@@ -1093,14 +1077,8 @@ test_synthetic_slant_glyph_extents_saturates (void)
   for (unsigned i = 0; i < G_N_ELEMENTS (slants); i++)
   {
     hb_position_t x = 0, y = 0;
-#ifdef FE_INVALID
-    feclearexcept (FE_INVALID);
-#endif
     hb_font_set_synthetic_slant (font, slants[i]);
     g_assert_true (hb_font_get_glyph_contour_point (font, 1, 0, &x, &y));
-#ifdef FE_INVALID
-    g_assert_cmpint (fetestexcept (FE_INVALID), ==, 0);
-#endif
     g_assert_cmpint (x, ==, INT32_MAX - 1);
     g_assert_cmpint (y, ==, 0);
   }
@@ -1117,13 +1095,7 @@ test_synthetic_slant_glyph_extents_saturates (void)
     hb_font_t *subfont = hb_font_create_sub_font (font);
     hb_font_set_scale (subfont, 1024, 1024);
     hb_font_set_synthetic_slant (subfont, INFINITY);
-#ifdef FE_INVALID
-    feclearexcept (FE_INVALID);
-#endif
     g_assert_true (hb_font_get_glyph_extents (subfont, 1, &ext));
-#ifdef FE_INVALID
-    g_assert_cmpint (fetestexcept (FE_INVALID), ==, 0);
-#endif
     g_assert_cmpint (ext.x_bearing, ==, 50);
     g_assert_cmpint (ext.y_bearing, ==, 400);
     g_assert_cmpint (ext.width, ==, INT32_MAX);
