@@ -764,7 +764,8 @@ hb_raster_paint_pop_clip (hb_paint_funcs_t *pfuncs HB_UNUSED,
 			  void *user_data HB_UNUSED)
 {
   hb_raster_paint_t *c = (hb_raster_paint_t *) paint_data;
-  if (!c->clip_stack.length) return;
+  /* Keep the full-coverage root clip installed by ensure_initialized(). */
+  if (c->clip_stack.length < 2) return;
   c->release_clip (c->clip_stack.pop ());
 }
 
