@@ -50,7 +50,7 @@ jobs:
           return "$status"
         }
 
-        configs=(HB_DISABLE_DEPRECATED HB_MINI HB_LEAN HB_TINY HB_NO_DRAW HB_NO_PAINT)
+        configs=(HB_DISABLE_DEPRECATED HB_MINI HB_LEAN HB_TINY HB_NO_DRAW HB_NO_PAINT HB_NO_OT_SHAPE)
         status=0
         for ((i=0; i<${#configs[@]}; i+=2)); do
           pids=()
