@@ -137,6 +137,7 @@ struct Glyph
   }
 
   void update_mtx (const hb_subset_plan_t *plan,
+                   hb_font_t *font,
                    int xMin, int xMax,
                    int yMin, int yMax,
                    const contour_point_vector_t &all_points) const
@@ -160,6 +161,14 @@ struct Glyph
     uint32_t hash = hb_hash (new_gid);
 
     signed hori_aw = hb_clamp_to<int> (roundf (rightSideX - leftSideX));
+    /* Like in shaping, HVAR / VVAR advances win over the phantom points.
+     * gvar can lack the variation, and a retained HVAR / VVAR is relative
+     * to the advance it gives at the new default. */
+#ifndef HB_NO_VAR
+    const auto &hmtx = *font->face->table.hmtx;
+    if (hmtx.var_table->has_data ())
+      hori_aw = hb_min (hmtx.get_advance_with_var_unscaled (gid, font), 0xFFFFu);
+#endif
     if (hori_aw < 0) hori_aw = 0;
     int lsb = hb_clamp_to<int> (roundf (xMin - leftSideX));
     plan->hmtx_map.set_with_hash (new_gid, hash, hb_pair ((unsigned) hori_aw, lsb));
@@ -168,12 +177,18 @@ struct Glyph
       plan->head_maxp_info.allXMinIsLsb = false;
 
     signed vert_aw = hb_clamp_to<int> (roundf (topSideY - bottomSideY));
+#if !defined(HB_NO_VAR) && !defined(HB_NO_VERTICAL)
+    const auto &vmtx = *font->face->table.vmtx;
+    if (vmtx.var_table->has_data ())
+      vert_aw = hb_min (vmtx.get_advance_with_var_unscaled (gid, font), 0xFFFFu);
+#endif
     if (vert_aw < 0) vert_aw = 0;
     int tsb = hb_clamp_to<int> (roundf (topSideY - yMax));
     plan->vmtx_map.set_with_hash (new_gid, hash, hb_pair ((unsigned) vert_aw, tsb));
   }
 
   bool compile_header_bytes (const hb_subset_plan_t *plan,
+                             hb_font_t *font,
                              const contour_point_vector_t &all_points,
                              hb_bytes_t &dest_bytes /* OUT */) const
   {
@@ -211,7 +226,7 @@ struct Glyph
     int rounded_yMin = hb_clamp (roundf (yMin), -32768.0f, 32767.0f);
     int rounded_yMax = hb_clamp (roundf (yMax), -32768.0f, 32767.0f);
 
-    update_mtx (plan, rounded_xMin, rounded_xMax, rounded_yMin, rounded_yMax, all_points);
+    update_mtx (plan, font, rounded_xMin, rounded_xMax, rounded_yMin, rounded_yMax, all_points);
 
     if (type != EMPTY)
     {
@@ -311,7 +326,7 @@ struct Glyph
       break;
     }
 
-    if (!compile_header_bytes (plan, all_points, dest_start))
+    if (!compile_header_bytes (plan, font, all_points, dest_start))
     {
       dest_end.fini ();
       return false;
