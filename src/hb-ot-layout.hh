@@ -438,6 +438,8 @@ _hb_glyph_info_set_aat_deleted (hb_glyph_info_t *info)
 {
   _hb_glyph_info_set_general_category (info, HB_UNICODE_GENERAL_CATEGORY_FORMAT);
   info->unicode_props() |= UPROPS_MASK_Cf_AAT_DELETED;
+  /* Keep the glyph for AAT state machines, but skip it in pair kerning. */
+  _hb_glyph_info_set_default_ignorable (info);
   info->unicode_props() |= UPROPS_MASK_HIDDEN;
 }
 

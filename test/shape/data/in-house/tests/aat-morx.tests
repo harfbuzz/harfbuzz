@@ -45,3 +45,11 @@
 # a glyph that replaces a deleted one is not shown.
 ../fonts/1896851bd09e7b4532e63ac260b3f6a60ce954cf.ttf;--no-glyph-names --font-funcs=ot;U+0061,U+0063;[1=0+510|3=1+530]
 ../fonts/0db5c3f94da23df493f995e814776de1d114a192.ttf;--no-glyph-names --font-funcs=ot;U+0061,U+0062,U+0063;[1=0+510|3=2+530]
+
+# The deleted second f must not block kerning after the ligature (#7103).
+../fonts/502fe9d4cdc6051691dfbbd33bebcf842f455ace.ttf;--font-funcs=ot;U+0066,U+0066,U+003F;[f_f=0+550|question=2@50,0+550]
+../fonts/502fe9d4cdc6051691dfbbd33bebcf842f455ace.ttf;--font-funcs=ot;U+FB00,U+003F;[f_f=0+550|question=1@50,0+550]
+../fonts/502fe9d4cdc6051691dfbbd33bebcf842f455ace.ttf;--font-funcs=ot;U+0066,U+0066,U+002E;[f_f=0+475|period=2@-25,0+475]
+../fonts/502fe9d4cdc6051691dfbbd33bebcf842f455ace.ttf;--font-funcs=ot --features=kern=0;U+0066,U+0066,U+003F;[f_f=0+500|question=2+500]
+# A real default-ignorable mapped to the deleted glyph ID must survive.
+../fonts/502fe9d4cdc6051691dfbbd33bebcf842f455ace.ttf;--font-funcs=ot --invisible-glyph=65535;U+0066,U+0066,U+003F,U+200C;[f_f=0+550|question=2@50,0+550|gid65535=3+0]
