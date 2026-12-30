@@ -135,6 +135,7 @@
 #endif
 
 #ifdef HB_HAS_RASTER
+#include "hb-raster-composite.cc"
 #include "hb-raster-draw.cc"
 #include "hb-raster-image.cc"
 #include "hb-raster-paint.cc"
