@@ -689,6 +689,81 @@ test_encode_band_membership (void)
   hb_face_destroy (face);
 }
 
+/* Exercise negative/full-range int16 band bounds, degenerate axes,
+ * odd negative midpoints, and bands exceeding 32 curves (introsort path). */
+static void
+test_encode_band_bounds_and_order (void)
+{
+  hb_gpu_draw_t *draw = hb_gpu_draw_create_or_fail ();
+  g_assert_nonnull (draw);
+  hb_draw_funcs_t *funcs = hb_gpu_draw_get_funcs (draw);
+  hb_draw_state_t st = HB_DRAW_STATE_DEFAULT;
+
+  /* 40 slanted segments across [-8000, 8000] x [-8000, 8000] to cover
+   * signed bias packing, full span (64000), and > 32 curves per band. */
+  for (unsigned i = 0; i < 40; i++)
+  {
+    float x = -8000.f + (float) i * 25.f;
+    hb_draw_move_to (funcs, draw, &st, x, -8000.f);
+    hb_draw_line_to (funcs, draw, &st, x + 15000.f, 8000.f);
+    hb_draw_close_path (funcs, draw, &st);
+  }
+  hb_blob_t *blob = hb_gpu_draw_encode (draw, nullptr);
+  g_assert_nonnull (blob);
+  assert_band_membership (blob);
+
+  unsigned texel_count;
+  const hb_gpu_test_texel_t *t = blob_as_texels (blob, &texel_count);
+  unsigned num_hbands = (unsigned) t[1].r;
+  unsigned num_vbands = (unsigned) t[1].g;
+  unsigned max_band = 0;
+  for (unsigned b = 0; b < num_hbands + num_vbands; b++)
+  {
+    hb_bool_t horizontal = b < num_hbands;
+    unsigned count = (unsigned) (uint16_t) t[2 + b].r;
+    if (count > max_band) max_band = count;
+    unsigned desc = (unsigned) ((int) t[2 + b].g + 32768);
+    unsigned asc  = (unsigned) ((int) t[2 + b].b + 32768);
+    for (unsigned ci = 1; ci < count; ci++)
+    {
+      unsigned cp = (unsigned) ((int) t[desc + ci - 1].r + 32768);
+      unsigned cc = (unsigned) ((int) t[desc + ci].r + 32768);
+      int pmax = horizontal ? MAX (MAX (t[cp].r, t[cp].b), t[cp + 1].r)
+			    : MAX (MAX (t[cp].g, t[cp].a), t[cp + 1].g);
+      int cmax = horizontal ? MAX (MAX (t[cc].r, t[cc].b), t[cc + 1].r)
+			    : MAX (MAX (t[cc].g, t[cc].a), t[cc + 1].g);
+      g_assert_cmpint (pmax, >=, cmax);
+
+      unsigned ap = (unsigned) ((int) t[asc + ci - 1].r + 32768);
+      unsigned ac = (unsigned) ((int) t[asc + ci].r + 32768);
+      int pmin = horizontal ? MIN (MIN (t[ap].r, t[ap].b), t[ap + 1].r)
+			    : MIN (MIN (t[ap].g, t[ap].a), t[ap + 1].g);
+      int cmin = horizontal ? MIN (MIN (t[ac].r, t[ac].b), t[ac + 1].r)
+			    : MIN (MIN (t[ac].g, t[ac].a), t[ac + 1].g);
+      g_assert_cmpint (pmin, <=, cmin);
+    }
+  }
+  g_assert_cmpuint (max_band, >, 32);
+  hb_blob_destroy (blob);
+
+  /* Horizontal contour spanning [-0.75, 0] in x: odd negative midpoint
+   * (-3 + 0) / 2 = -1.5 rounds half away from zero to -2. */
+  hb_draw_move_to (funcs, draw, &st, -0.75f, 0.f);
+  hb_draw_line_to (funcs, draw, &st, 0.f, 0.f);
+  hb_draw_close_path (funcs, draw, &st);
+  blob = hb_gpu_draw_encode (draw, nullptr);
+  g_assert_nonnull (blob);
+  assert_band_membership (blob);
+  t = blob_as_texels (blob, &texel_count);
+  g_assert_cmpint (t[0].r, ==, -3);
+  g_assert_cmpint (t[0].b, ==, 0);
+  g_assert_cmpint (t[2].r, ==, 0);
+  g_assert_cmpint (t[2].a, ==, -2);
+  hb_blob_destroy (blob);
+
+  hb_gpu_draw_destroy (draw);
+}
+
 static void
 test_extents_saturate_overflow (void)
 {
@@ -1709,6 +1784,7 @@ main (int argc, char **argv)
   hb_test_add (test_recycle_blob);
   hb_test_add (test_recycle_blob_immutable);
   hb_test_add (test_encode_band_membership);
+  hb_test_add (test_encode_band_bounds_and_order);
   hb_test_add (test_extents_saturate_overflow);
   hb_test_add (test_encode_rejects_nan_point);
   hb_test_add (test_encode_non_finite_sum);
