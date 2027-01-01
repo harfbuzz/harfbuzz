@@ -871,6 +871,18 @@ static bool
 parse_feature_value_postfix (const char **pp, const char *end, hb_feature_t *feature)
 {
   bool had_equal = parse_char (pp, end, '=');
+  /* Feature values are non-negative.  parse_uint32() intentionally
+   * wraps -1 to a large value for feature indices, so reject a
+   * negative value here instead of letting it wrap. */
+  const char *p = *pp;
+  parse_space (&p, end);
+  if (p < end && *p == '-')
+  {
+    /* Allow -0, which is still zero, but reject other negatives. */
+    for (p++; p < end && '0' <= *p && *p <= '9'; p++)
+      if (*p != '0')
+	return false;
+  }
   bool had_value = parse_uint32 (pp, end, &feature->value) ||
 		   parse_bool (pp, end, &feature->value);
   /* CSS doesn't use equal-sign between tag and value.
