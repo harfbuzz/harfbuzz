@@ -651,6 +651,10 @@ hb_subset_axis_range_from_string (const char *str, int len,
   float values[3];
   int count = 0;
   for (int i = 0; i < 3; i++) {
+    /* A third ':' means a fourth component follows; reject it instead
+     * of silently ignoring everything after the third value. */
+    if (i == 2 && part)
+      return false;
     count++;
     if (str == end || part == str)
     {
