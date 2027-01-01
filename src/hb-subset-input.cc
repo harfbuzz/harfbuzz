@@ -640,7 +640,7 @@ hb_subset_axis_range_from_string (const char *str, int len,
     }
 
     double v;
-    if (!hb_parse_double (&str, end, &v)) return false;
+    if (!hb_parse_double (&str, end, &v, true)) return false;
 
     *axis_min_value = v;
     *axis_def_value = v;
@@ -664,7 +664,7 @@ hb_subset_axis_range_from_string (const char *str, int len,
 
     double v;
     const char *piece_end = part ? part : end;
-    if (!hb_parse_double (&str, piece_end, &v)) return false;
+    if (!hb_parse_double (&str, piece_end, &v, true)) return false;
     values[i] = v;
 
     if (part == NULL) break;

@@ -1604,6 +1604,11 @@ test_subset_axis_range_from_string (void)
   g_assert_true (isnan (max));
 
   g_assert_false (hb_subset_axis_range_from_string ("abc", -1, &min, &max, &def));
+
+  /* Trailing junk in any component is not a valid number. */
+  g_assert_false (hb_subset_axis_range_from_string ("500junk", -1, &min, &max, &def));
+  g_assert_false (hb_subset_axis_range_from_string ("100junk:200", -1, &min, &max, &def));
+  g_assert_false (hb_subset_axis_range_from_string ("100:200junk:300", -1, &min, &max, &def));
 }
 
 static void
