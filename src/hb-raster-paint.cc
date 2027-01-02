@@ -48,7 +48,8 @@ color_to_premul_pixel (hb_color_t color)
   return (uint32_t) b | ((uint32_t) g << 8) | ((uint32_t) r << 16) | ((uint32_t) a << 24);
 }
 
-/* Bilinear sample from a premultiplied BGRA32 image. */
+/* Bilinear sample from a premultiplied BGRA32 image.
+ * Caller guarantees x and y are finite and in [0, width - 1] / [0, height - 1]. */
 static inline uint32_t
 hb_raster_sample_bilinear_premul (const hb_raster_pixel_t *src,
 				  unsigned width,
@@ -1125,6 +1126,16 @@ hb_raster_paint_image (hb_paint_funcs_t *pfuncs HB_UNUSED,
    * many pixels as it has.  They are counted as they are taken. */
   int64_t grid_samples = 0;
 
+  /* Upper bounds for bilinear sampling.  Above 2^24 texels, (float) (dim - 1)
+   * can round up to dim (or past it); step down to the largest representable
+   * float strictly below dim so floorf(ix) and floorf(iy) stay in bounds. */
+  float max_ix = (float) (src_width - 1);
+  if (unlikely ((double) max_ix >= (double) src_width))
+    max_ix = nextafterf (max_ix, 0.f);
+  float max_iy = (float) (src_height - 1);
+  if (unlikely ((double) max_iy >= (double) src_height))
+    max_iy = nextafterf (max_iy, 0.f);
+
   /* The image at the pixel centered on a place in glyph space; false if
    * none of the image is there. */
   auto image_at = [&] (float gx, float gy, uint32_t *src_px) -> bool
@@ -1170,9 +1181,9 @@ hb_raster_paint_image (hb_paint_funcs_t *pfuncs HB_UNUSED,
 	/* Bilinear reconstruction has the texels at whole numbers, so
 	 * each is centered half a texel in.  The outer half of the
 	 * texels at the edges is their own color. */
-	float ix = hb_clamp (u - 0.5f, 0.f, (float) (src_width - 1));
+	float ix = hb_clamp (u - 0.5f, 0.f, max_ix);
 	float iy = hb_clamp (rows_down ? v - 0.5f : (float) src_height - 0.5f - v,
-			     0.f, (float) (src_height - 1));
+			     0.f, max_iy);
 
 	uint32_t p = hb_raster_sample_bilinear_premul (src_data, src_width, src_height,
 						       ix, iy);
