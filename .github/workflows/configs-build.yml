@@ -24,18 +24,9 @@ jobs:
       uses: ./.github/actions/compiler-cache
       with:
         key: ${{ github.workflow }}-${{ runner.os }}-${{ runner.arch }}
-    - name: Create main.cc
-      run: |
-        cat <<EOF > main.cc
-        #include "src/harfbuzz.cc"
-        int main() { return 0; }
-        EOF
-        cat <<EOF > subset.cc
-        #include "src/harfbuzz-subset.cc"
-        EOF
     - name: install dependencies
       run: sudo apt-get install gcc
-    - name: Build configurations
+    - name: Build and test configurations
       env:
         # Ragel #line directives name pseudo-files; use real include dependencies.
         CCACHE_DEPEND: 1
@@ -43,10 +34,11 @@ jobs:
         build_config() {
           local config=$1 status=0
           echo "Build with $config"
-          ccache g++ -std=c++11 -MD -c main.cc -D"$config" -o "main-$config.o" &&
-            g++ "main-$config.o" -o "main-$config" || status=1
+          ccache g++ -std=c++11 -MD -Isrc -c .ci/test-config.cc -D"$config" -o "main-$config.o" &&
+            g++ "main-$config.o" -o "main-$config" &&
+            "./main-$config" || status=1
           echo "Build subset library with $config"
-          ccache g++ -std=c++11 -MD -c subset.cc -D"$config" -o "subset-$config.o" || status=1
+          ccache g++ -std=c++11 -MD -c src/harfbuzz-subset.cc -D"$config" -o "subset-$config.o" || status=1
           return "$status"
         }
 
