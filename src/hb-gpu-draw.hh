@@ -48,11 +48,11 @@ struct hb_gpu_curve_t
 
 struct hb_gpu_encode_curve_info_t
 {
-  double min_x, max_x, min_y, max_y;
+  int16_t min_x, max_x, min_y, max_y;
   bool is_horizontal;
   bool is_vertical;
-  int hband_lo, hband_hi;
-  int vband_lo, vband_hi;
+  int8_t hband_lo, hband_hi;
+  int8_t vband_lo, vband_hi;
 };
 
 struct hb_gpu_encode_scratch_t

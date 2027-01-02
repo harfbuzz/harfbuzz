@@ -341,12 +341,6 @@ quantize_up (double v)
   return (int16_t) ceil (v * HB_GPU_UNITS_PER_EM);
 }
 
-static inline double
-dequantize (int v)
-{
-  return (double) v / HB_GPU_UNITS_PER_EM;
-}
-
 static inline bool
 quantize_down_fits_i16 (double v)
 {
@@ -375,18 +369,96 @@ encode_offset (unsigned offset)
  * quantized extent reaches into; fragments in that sliver then never
  * see the curve, get the wrong winding number, and render as a thin
  * black line through the glyph. */
+static inline uint16_t
+bias_i16 (int16_t v)
+{
+  return (uint16_t) ((int) v + 32768);
+}
+
+static inline int16_t
+midpoint_i16 (int16_t lo, int16_t hi)
+{
+  int sum = (int) lo + (int) hi;
+  /* Match round ((lo + hi) * 0.5) (half away from zero). */
+  return (int16_t) (sum >= 0 ? (sum + 1) >> 1 : -((-sum + 1) >> 1));
+}
+
+/* Exact fixed-point band index for quantized coords in [origin, origin + span]
+ * with 1 <= span <= 65535 and 1 <= num_bands <= 16.
+ *
+ * Computes clamp (floor ((d * num_bands * 1024 +- span) / (span * 1024)),
+ * 0, num_bands - 1) using inv = ceil (2^47 / span).  Because
+ * d * num_bands * (span - 1) <= 16 * 65535 * 65534 < 2^37, the ceiling
+ * remainder adds strictly less than 1 / (1024 * span), so the shifted floor
+ * agrees with exact rational arithmetic for every valid input. */
+struct hb_gpu_band_div_t
+{
+  uint64_t inv;
+  int16_t origin;
+  int num_bands;
+
+  void init (int16_t origin_, int span_, unsigned num_bands_)
+  {
+    origin = origin_;
+    num_bands = (int) num_bands_;
+    inv = ((1ULL << 47) + (uint64_t) span_ - 1u) / (uint64_t) span_;
+  }
+
+  int8_t lo (int16_t v) const
+  {
+    uint64_t p = (uint64_t) (uint32_t) ((int) v - (int) origin) * (uint64_t) num_bands * inv;
+    if (p < (1ULL << 37))
+      return 0;
+    int b = (int) ((p - (1ULL << 37)) >> 47);
+    return (int8_t) hb_min (b, num_bands - 1);
+  }
+
+  int8_t hi (int16_t v) const
+  {
+    uint64_t p = (uint64_t) (uint32_t) ((int) v - (int) origin) * (uint64_t) num_bands * inv + (1ULL << 37);
+    int b = (int) (p >> 47);
+    return (int8_t) hb_min (b, num_bands - 1);
+  }
+};
+
+static inline void
+sort_band_keys (unsigned *arr, unsigned n)
+{
+  if (n <= 1)
+    return;
+  if (n <= 32)
+  {
+    for (unsigned i = 1; i < n; i++)
+    {
+      unsigned v = arr[i];
+      unsigned j = i;
+      while (j > 0 && arr[j - 1] > v)
+      {
+	arr[j] = arr[j - 1];
+	j--;
+      }
+      arr[j] = v;
+    }
+    return;
+  }
+  /* Keep introsort fallback for large bands to bound worst-case time. */
+  hb_qsort_inline (arr, n, [] (const unsigned &a, const unsigned &b) {
+    return (a > b) - (a < b);
+  });
+}
+
 static hb_gpu_encode_curve_info_t
 encode_curve_info (const hb_gpu_curve_t *c)
 {
   hb_gpu_encode_curve_info_t info;
 
-  int p1x = quantize (c->p1x), p2x = quantize (c->p2x), p3x = quantize (c->p3x);
-  int p1y = quantize (c->p1y), p2y = quantize (c->p2y), p3y = quantize (c->p3y);
+  int16_t p1x = quantize (c->p1x), p2x = quantize (c->p2x), p3x = quantize (c->p3x);
+  int16_t p1y = quantize (c->p1y), p2y = quantize (c->p2y), p3y = quantize (c->p3y);
 
-  info.min_x = dequantize (hb_min (hb_min (p1x, p2x), p3x));
-  info.max_x = dequantize (hb_max (hb_max (p1x, p2x), p3x));
-  info.min_y = dequantize (hb_min (hb_min (p1y, p2y), p3y));
-  info.max_y = dequantize (hb_max (hb_max (p1y, p2y), p3y));
+  info.min_x = hb_min (hb_min (p1x, p2x), p3x);
+  info.max_x = hb_max (hb_max (p1x, p2x), p3x);
+  info.min_y = hb_min (hb_min (p1y, p2y), p3y);
+  info.max_y = hb_max (hb_max (p1y, p2y), p3y);
   info.is_horizontal = p1y == p2y && p2y == p3y;
   info.is_vertical   = p1x == p2x && p2x == p3x;
   info.hband_lo = 0;
@@ -515,10 +587,10 @@ hb_gpu_draw_encode (hb_gpu_draw_t      *draw,
   int16_t max_x_q = quantize_up (draw->ext_max_x);
   int16_t max_y_q = quantize_up (draw->ext_max_y);
 
-  double min_x = dequantize (min_x_q);
-  double min_y = dequantize (min_y_q);
-  double max_x = dequantize (max_x_q);
-  double max_y = dequantize (max_y_q);
+  /* Curve indices are packed into the low 16 bits of sort keys below.
+   * total_len <= UINT16_MAX + 1 already caps num_curves below UINT16_MAX. */
+  if (unlikely (num_curves > (unsigned) UINT16_MAX))
+    return nullptr;
 
   for (unsigned i = 0; i < num_curves; i++)
     s.curve_infos.arrayZ[i] = encode_curve_info (&curves[i]);
@@ -529,19 +601,19 @@ hb_gpu_draw_encode (hb_gpu_draw_t      *draw,
   num_hbands = hb_max (num_hbands, 1u);
   num_vbands = hb_max (num_vbands, 1u);
 
-  double height = max_y - min_y;
-  double width  = max_x - min_x;
+  int height = (int) max_y_q - (int) min_y_q;
+  int width  = (int) max_x_q - (int) min_x_q;
 
   if (height <= 0) num_hbands = 1;
   if (width  <= 0) num_vbands = 1;
 
-  double hband_size = height / num_hbands;
-  double vband_size = width  / num_vbands;
-
   /* The shader recomputes the band index from the fragment position in
-   * float32, this code does it in double.  Widen the band range of each
-   * curve by a hair so the two cannot disagree at a band boundary. */
-  static const double BAND_EPSILON = 1.0 / 1024;
+   * float32.  We use fixed-point arithmetic and widen the band range of each
+   * curve by a hair (1/1024 of a band) so the two cannot disagree at a
+   * band boundary. */
+  hb_gpu_band_div_t hdiv, vdiv;
+  if (height > 0) hdiv.init (min_y_q, height, num_hbands);
+  if (width  > 0) vdiv.init (min_x_q, width,  num_vbands);
 
   if (unlikely (!s.hband_curve_counts.resize (num_hbands) ||
 		!s.vband_curve_counts.resize (num_vbands)))
@@ -557,10 +629,8 @@ hb_gpu_draw_encode (hb_gpu_draw_t      *draw,
     if (!info.is_horizontal)
     {
       if (height > 0) {
-	info.hband_lo = (int) floor ((info.min_y - min_y) / hband_size - BAND_EPSILON);
-	info.hband_hi = (int) floor ((info.max_y - min_y) / hband_size + BAND_EPSILON);
-	info.hband_lo = hb_max (info.hband_lo, 0);
-	info.hband_hi = hb_min (info.hband_hi, (int) num_hbands - 1);
+	info.hband_lo = hdiv.lo (info.min_y);
+	info.hband_hi = hdiv.hi (info.max_y);
 	for (int b = info.hband_lo; b <= info.hband_hi; b++)
 	  s.hband_curve_counts.arrayZ[b]++;
       } else {
@@ -573,10 +643,8 @@ hb_gpu_draw_encode (hb_gpu_draw_t      *draw,
     if (!info.is_vertical)
     {
       if (width > 0) {
-	info.vband_lo = (int) floor ((info.min_x - min_x) / vband_size - BAND_EPSILON);
-	info.vband_hi = (int) floor ((info.max_x - min_x) / vband_size + BAND_EPSILON);
-	info.vband_lo = hb_max (info.vband_lo, 0);
-	info.vband_hi = hb_min (info.vband_hi, (int) num_vbands - 1);
+	info.vband_lo = vdiv.lo (info.min_x);
+	info.vband_hi = vdiv.hi (info.max_x);
 	for (int b = info.vband_lo; b <= info.vband_hi; b++)
 	  s.vband_curve_counts.arrayZ[b]++;
       } else {
@@ -625,53 +693,42 @@ hb_gpu_draw_encode (hb_gpu_draw_t      *draw,
   for (unsigned i = 0; i < num_curves; i++)
   {
     const hb_gpu_encode_curve_info_t &info = s.curve_infos.arrayZ[i];
-
-    for (int b = info.hband_lo; b <= info.hband_hi; b++) {
-      unsigned idx = s.hband_cursors.arrayZ[b]++;
-      s.hband_curves.arrayZ[idx] = i;
-      s.hband_curves_asc.arrayZ[idx] = i;
+    if (info.hband_lo <= info.hband_hi)
+    {
+      unsigned desc_key = ((uint32_t) (0xFFFFu - bias_i16 (info.max_x)) << 16) | i;
+      unsigned asc_key  = ((uint32_t) bias_i16 (info.min_x) << 16) | i;
+      for (int b = info.hband_lo; b <= info.hband_hi; b++) {
+	unsigned idx = s.hband_cursors.arrayZ[b]++;
+	s.hband_curves.arrayZ[idx] = desc_key;
+	s.hband_curves_asc.arrayZ[idx] = asc_key;
+      }
     }
-
-    for (int b = info.vband_lo; b <= info.vband_hi; b++) {
-      unsigned idx = s.vband_cursors.arrayZ[b]++;
-      s.vband_curves.arrayZ[idx] = i;
-      s.vband_curves_asc.arrayZ[idx] = i;
+    if (info.vband_lo <= info.vband_hi)
+    {
+      unsigned desc_key = ((uint32_t) (0xFFFFu - bias_i16 (info.max_y)) << 16) | i;
+      unsigned asc_key  = ((uint32_t) bias_i16 (info.min_y) << 16) | i;
+      for (int b = info.vband_lo; b <= info.vband_hi; b++) {
+	unsigned idx = s.vband_cursors.arrayZ[b]++;
+	s.vband_curves.arrayZ[idx] = desc_key;
+	s.vband_curves_asc.arrayZ[idx] = asc_key;
+      }
     }
   }
 
-  /* Sort: descending by max, ascending by min */
-  const hb_gpu_encode_curve_info_t *infos = s.curve_infos.arrayZ;
-
+  /* Sort packed (biased_coord << 16) | curve_index keys in place. */
   for (unsigned b = 0; b < num_hbands; b++)
   {
     unsigned off = s.hband_offsets.arrayZ[b];
     unsigned count = s.hband_curve_counts.arrayZ[b];
-    s.hband_curves.as_array ().sub_array (off, count)
-      .qsort ([infos] (const unsigned &a, const unsigned &b) {
-	auto av = infos[a].max_x, bv = infos[b].max_x;
-	return (av < bv) - (av > bv);
-      });
-    s.hband_curves_asc.as_array ().sub_array (off, count)
-      .qsort ([infos] (const unsigned &a, const unsigned &b) {
-	auto av = infos[a].min_x, bv = infos[b].min_x;
-	return (av > bv) - (av < bv);
-      });
+    sort_band_keys (s.hband_curves.arrayZ + off, count);
+    sort_band_keys (s.hband_curves_asc.arrayZ + off, count);
   }
-
   for (unsigned b = 0; b < num_vbands; b++)
   {
     unsigned off = s.vband_offsets.arrayZ[b];
     unsigned count = s.vband_curve_counts.arrayZ[b];
-    s.vband_curves.as_array ().sub_array (off, count)
-      .qsort ([infos] (const unsigned &a, const unsigned &b) {
-	auto av = infos[a].max_y, bv = infos[b].max_y;
-	return (av < bv) - (av > bv);
-      });
-    s.vband_curves_asc.as_array ().sub_array (off, count)
-      .qsort ([infos] (const unsigned &a, const unsigned &b) {
-	auto av = infos[a].min_y, bv = infos[b].min_y;
-	return (av > bv) - (av < bv);
-      });
+    sort_band_keys (s.vband_curves.arrayZ + off, count);
+    sort_band_keys (s.vband_curves_asc.arrayZ + off, count);
   }
 
   /* Compute sizes */
@@ -802,103 +859,66 @@ hb_gpu_draw_encode (hb_gpu_draw_t      *draw,
 
   for (unsigned b = 0; b < num_hbands; b++)
   {
-    int16_t hband_split;
-    {
-      unsigned off = s.hband_offsets.arrayZ[b];
-      unsigned n = s.hband_curve_counts.arrayZ[b];
-      unsigned best_worst = n;
-      double best_split = (min_x + max_x) * 0.5;
-      unsigned left_count = n;
-      for (unsigned ci = 0; ci < n; ci++) {
-	double split = s.curve_infos.arrayZ[s.hband_curves.arrayZ[off + ci]].max_x;
-	unsigned right_count = ci + 1;
-	while (left_count &&
-	       s.curve_infos.arrayZ[s.hband_curves_asc.arrayZ[off + left_count - 1]].min_x > split)
-	  left_count--;
-	unsigned worst = hb_max (right_count, left_count);
-	if (worst < best_worst) {
-	  best_worst = worst;
-	  best_split = split;
-	}
+    unsigned off = s.hband_offsets.arrayZ[b];
+    unsigned n = s.hband_curve_counts.arrayZ[b];
+    const unsigned *desc = s.hband_curves.arrayZ + off;
+    const unsigned *asc = s.hband_curves_asc.arrayZ + off;
+    unsigned best_worst = n;
+    int16_t hband_split = midpoint_i16 (min_x_q, max_x_q);
+    unsigned left_count = n;
+    for (unsigned ci = 0; ci < n; ci++) {
+      unsigned split_b = 0xFFFFu - (desc[ci] >> 16);
+      unsigned right_count = ci + 1;
+      while (left_count && (asc[left_count - 1] >> 16) > split_b)
+	left_count--;
+      unsigned worst = hb_max (right_count, left_count);
+      if (worst < best_worst) {
+	best_worst = worst;
+	hband_split = (int16_t) ((int) split_b - 32768);
       }
-      hband_split = quantize (best_split);
     }
     unsigned hdr = header_len + b;
     unsigned desc_off = index_offset;
-
-    for (unsigned ci = 0; ci < s.hband_curve_counts.arrayZ[b]; ci++) {
-      buf[index_offset].r = encode_offset (s.curve_texel_offset.arrayZ[s.hband_curves.arrayZ[s.hband_offsets.arrayZ[b] + ci]]);
-      buf[index_offset].g = 0;
-      buf[index_offset].b = 0;
-      buf[index_offset].a = 0;
-      index_offset++;
-    }
+    for (unsigned ci = 0; ci < n; ci++)
+      buf[index_offset++] = {encode_offset (s.curve_texel_offset.arrayZ[desc[ci] & 0xFFFFu]), 0, 0, 0};
 
     unsigned asc_off = index_offset;
+    for (unsigned ci = 0; ci < n; ci++)
+      buf[index_offset++] = {encode_offset (s.curve_texel_offset.arrayZ[asc[ci] & 0xFFFFu]), 0, 0, 0};
 
-    for (unsigned ci = 0; ci < s.hband_curve_counts.arrayZ[b]; ci++) {
-      buf[index_offset].r = encode_offset (s.curve_texel_offset.arrayZ[s.hband_curves_asc.arrayZ[s.hband_offsets.arrayZ[b] + ci]]);
-      buf[index_offset].g = 0;
-      buf[index_offset].b = 0;
-      buf[index_offset].a = 0;
-      index_offset++;
-    }
-
-    buf[hdr].r = (int16_t) s.hband_curve_counts.arrayZ[b];
-    buf[hdr].g = encode_offset (desc_off);
-    buf[hdr].b = encode_offset (asc_off);
-    buf[hdr].a = hband_split;
+    buf[hdr] = {(int16_t) n, encode_offset (desc_off), encode_offset (asc_off), hband_split};
   }
 
   for (unsigned b = 0; b < num_vbands; b++)
   {
-    int16_t vband_split;
-    {
-      unsigned off = s.vband_offsets.arrayZ[b];
-      unsigned n = s.vband_curve_counts.arrayZ[b];
-      unsigned best_worst = n;
-      double best_split = (min_y + max_y) * 0.5;
-      unsigned left_count = n;
-      for (unsigned ci = 0; ci < n; ci++) {
-	double split = s.curve_infos.arrayZ[s.vband_curves.arrayZ[off + ci]].max_y;
-	unsigned right_count = ci + 1;
-	while (left_count &&
-	       s.curve_infos.arrayZ[s.vband_curves_asc.arrayZ[off + left_count - 1]].min_y > split)
-	  left_count--;
-	unsigned worst = hb_max (right_count, left_count);
-	if (worst < best_worst) {
-	  best_worst = worst;
-	  best_split = split;
-	}
+    unsigned off = s.vband_offsets.arrayZ[b];
+    unsigned n = s.vband_curve_counts.arrayZ[b];
+    const unsigned *desc = s.vband_curves.arrayZ + off;
+    const unsigned *asc = s.vband_curves_asc.arrayZ + off;
+    unsigned best_worst = n;
+    int16_t vband_split = midpoint_i16 (min_y_q, max_y_q);
+    unsigned left_count = n;
+    for (unsigned ci = 0; ci < n; ci++) {
+      unsigned split_b = 0xFFFFu - (desc[ci] >> 16);
+      unsigned right_count = ci + 1;
+      while (left_count && (asc[left_count - 1] >> 16) > split_b)
+	left_count--;
+      unsigned worst = hb_max (right_count, left_count);
+      if (worst < best_worst) {
+	best_worst = worst;
+	vband_split = (int16_t) ((int) split_b - 32768);
       }
-      vband_split = quantize (best_split);
     }
-
     unsigned hdr = header_len + num_hbands + b;
     unsigned desc_off = index_offset;
-
-    for (unsigned ci = 0; ci < s.vband_curve_counts.arrayZ[b]; ci++) {
-      buf[index_offset].r = encode_offset (s.curve_texel_offset.arrayZ[s.vband_curves.arrayZ[s.vband_offsets.arrayZ[b] + ci]]);
-      buf[index_offset].g = 0;
-      buf[index_offset].b = 0;
-      buf[index_offset].a = 0;
-      index_offset++;
-    }
+    for (unsigned ci = 0; ci < n; ci++)
+      buf[index_offset++] = {encode_offset (s.curve_texel_offset.arrayZ[desc[ci] & 0xFFFFu]), 0, 0, 0};
 
     unsigned asc_off = index_offset;
+    for (unsigned ci = 0; ci < n; ci++)
+      buf[index_offset++] = {encode_offset (s.curve_texel_offset.arrayZ[asc[ci] & 0xFFFFu]), 0, 0, 0};
 
-    for (unsigned ci = 0; ci < s.vband_curve_counts.arrayZ[b]; ci++) {
-      buf[index_offset].r = encode_offset (s.curve_texel_offset.arrayZ[s.vband_curves_asc.arrayZ[s.vband_offsets.arrayZ[b] + ci]]);
-      buf[index_offset].g = 0;
-      buf[index_offset].b = 0;
-      buf[index_offset].a = 0;
-      index_offset++;
-    }
-
-    buf[hdr].r = (int16_t) s.vband_curve_counts.arrayZ[b];
-    buf[hdr].g = encode_offset (desc_off);
-    buf[hdr].b = encode_offset (asc_off);
-    buf[hdr].a = vband_split;
+    buf[hdr] = {(int16_t) n, encode_offset (desc_off), encode_offset (asc_off), vband_split};
   }
 
   hb_blob_t *recycled = draw->recycled_blob;
