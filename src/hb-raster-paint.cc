@@ -1076,7 +1076,7 @@ hb_raster_paint_image (hb_paint_funcs_t *pfuncs HB_UNUSED,
 
   /* Compute inverse transform for sampling */
   float det = t.xx * t.yy - t.xy * t.yx;
-  if (fabsf (det) < 1e-10f) return false;
+  if (!(fabsf (det) >= 1e-10f)) return false;
   float inv_det = 1.f / det;
   float inv_xx =  t.yy * inv_det;
   float inv_xy = -t.xy * inv_det;
