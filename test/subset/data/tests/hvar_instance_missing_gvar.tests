@@ -1,0 +1,13 @@
+FONTS:
+HVARCompositeAdvance.ttf
+
+PROFILES:
+default.txt
+retain-gids.txt
+
+SUBSETS:
+*
+
+INSTANCES:
+wght=900
+wght=100:300
