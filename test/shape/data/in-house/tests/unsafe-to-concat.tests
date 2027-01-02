@@ -175,3 +175,30 @@
 # Cross-stream and state-machine kerning still flag the entire run.
 ../fonts/187957e1a42ebc0d7dbcdef988433f14e3d3cd48.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot;U+0063,U+0064,U+0065;[c=0+500#2|d=1+500#2|e=2+500#2]
 ../fonts/16bc3e18d63b187154175a061b865e2b5ab92209.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot;U+0063,U+0063,U+0063;[c=0+530#2|c=1+530#2|c=2+530#2]
+
+# The pre-context can rule out joining or select a form across a run edge.
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0020;U+0628;[beh=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0020;U+0628;[beh=0+600]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0628;U+0628;[beh.fina=0+600#3]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0628,200B;U+0628;[beh.fina=0+600#3]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0628;U+200B,U+0628;[beh.fina=1+600#3|space=0+0#3]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0020 --features=curs=0;U+200B,U+0628;[beh=1+600|space=0+0#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0020 --unicodes-after=0020;U+0628;[beh=0+600]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=200B;U+0628;[beh=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=syrc --direction=rtl --unicodes-before=0715;U+0710;[alaph.fin3=0+600#3]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=syrc --direction=rtl --unicodes-before=0718;U+0710;[alaph.fin2=0+600#3]
+
+# Joining can cross an entire run of transparent characters.
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0628 --unicodes-after=0628;U+00AD,U+200B;[space=1+0#2|space=0+0#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0628 --unicodes-after=0628;U+00AD,U+200B;[space=1+0#3|space=0+0#3]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0628 --unicodes-after=0020;U+200B;[space=0+0#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=syrc --direction=rtl --unicodes-before=0715 --unicodes-after=0710;U+200B;[space=0+0#3]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=syrc --direction=rtl --unicodes-after=0710;U+0715,U+200B;[space=1+0#3|dalath=0+600#2]
+
+# In default mode either edge can join after an edit.
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0628 --unicodes-after=0628;U+200B,U+0020,U+200B,U+200B;[space=3+0#2|space=2+0#2|space=1+600#2|space=0+0#2]
+
+# Reversing the run also swaps the context.
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=ltr --unicodes-before=0628;U+200B,U+0628;[space=0+0#3|beh.init=1+600#3]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=ltr --unicodes-before=0628;U+200B,U+200B,U+200B,U+200B;[space=0+0#2|space=1+0#2|space=2+0#2|space=3+0#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=ltr --unicodes-before=0628;U+200B,U+200B,U+0627,U+0628;[space=0+0#2|space=1+0#2|alef.fina=2+600#2|beh.init=3+600#7]

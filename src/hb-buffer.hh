@@ -550,6 +550,12 @@ struct hb_buffer_t
 		      start, end,
 		      true);
   }
+  /* The dependency starts before the buffer, so include the first cluster. */
+  void unsafe_to_break_from_context (unsigned int start, unsigned int end)
+  {
+    _set_glyph_flags (HB_GLYPH_FLAG_UNSAFE_TO_BREAK | HB_GLYPH_FLAG_UNSAFE_TO_CONCAT,
+		      start, end);
+  }
   bool concat_overlap () const
   { return unsafe_to_concat_mode == HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLAP; }
 

@@ -409,6 +409,10 @@ hb_buffer_get_flags (const hb_buffer_t *buffer);
  * a character as edits to that character. Preserve context and the BOT and
  * EOT flags at original run edges only. At an interior cut, omit context
  * beyond the cut and clear the corresponding flag.
+ * In overlap mode, the Arabic shaper can mark the first cluster
+ * #HB_GLYPH_FLAG_UNSAFE_TO_BREAK when its form depends on pre-context.
+ * A run of transparent characters can carry a join across both edges.
+ * If the context changes, reconsider the neighboring runs too.
  *
  * Clear boundaries also permit splitting, as with
  * #HB_GLYPH_FLAG_UNSAFE_TO_BREAK. They do not permit concatenating unrelated

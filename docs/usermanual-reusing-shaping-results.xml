@@ -39,10 +39,11 @@
   <section id="cutting-a-result">
     <title>Cutting a result</title>
     <para>
-      A result can be cut wherever it is clear of
+      A result can be cut at any interior cluster boundary clear of
       <literal>HB_GLYPH_FLAG_UNSAFE_TO_BREAK</literal>. The glyphs on
       each side are the same as if the text on that side had been
-      shaped by itself. This flag is always produced.
+      shaped by itself, keeping the original context at the outer
+      edges. This flag is always produced.
     </para>
     <para>
       This is what you need for breaking lines. Shape the paragraph
@@ -237,8 +238,21 @@ hb_buffer_set_unsafe_to_concat_mode (buf, HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLA
       updated result again after the next change. There is one
       exception: the first cluster of the new result has the flags for
       the beginning of a text. Unless it is at the beginning of your
-      text, ignore them. That boundary is clear, as it was in the old
+      run, ignore them. That boundary is clear, as it was in the old
       result.
+    </para>
+    <para>
+      When you supply context, a letter can join one in another run.
+      In overlap mode the Arabic shaper then marks the first cluster
+      of the second run unsafe to break. The default mode keeps the
+      first cluster clear of that flag. In both modes, if the letters
+      join through a whole run of transparent characters, such as
+      soft hyphens, that run is unsafe to concatenate.
+    </para>
+    <para>
+      If an edit changes the context of a neighboring run, check that
+      run as well. HarfBuzz sees only a limited amount of context, and
+      a run with no output glyphs has nowhere to carry flags.
     </para>
     <para>
       A few things to keep in mind:

@@ -285,9 +285,9 @@ struct CursivePosFormat1_2
     auto &skippy_iter = c->iter_input;
     skippy_iter.reset_fast (buffer->idx);
     unsigned unsafe_from;
-    if (unlikely (!skippy_iter.prev (&unsafe_from)))
+    if (unlikely (!skippy_iter.prev (&unsafe_from, 0, true)))
     {
-      buffer->unsafe_to_concat_from_outbuffer (unsafe_from, buffer->idx + 1);
+      buffer->unsafe_to_concat_on_failure (unsafe_from, buffer->idx + 1, true);
       return_trace (false);
     }
 

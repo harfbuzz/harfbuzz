@@ -304,6 +304,7 @@ arabic_joining (hb_buffer_t *buffer, bool reversed)
   hb_glyph_info_t *info = buffer->info;
   unsigned int prev = UINT_MAX, state = 0;
   bool overlap = buffer->concat_overlap () && !reversed;
+  bool have_pre_context = false;
 
   /* Check pre-context */
   for (unsigned int i = 0; i < buffer->context_len[0]; i++)
@@ -315,8 +316,22 @@ arabic_joining (hb_buffer_t *buffer, bool reversed)
 
     const arabic_state_table_entry *entry = &arabic_state_table[state][this_type];
     state = entry->next_state;
+    have_pre_context = true;
     break;
   }
+
+  auto depends_on_previous = [] (const arabic_state_table_entry *entry)
+  {
+    /* Include Syriac Alaph forms selected without joining. */
+    return entry->prev_action != NONE ||
+	   entry->curr_action == FIN2 || entry->curr_action == FIN3;
+  };
+
+  auto may_join = [&] (unsigned int this_type)
+  {
+    return this_type >= JOINING_TYPE_R ||
+	   (2 <= state && state <= 5); /* States that have a possible prev_action. */
+  };
 
   auto join = [&] (unsigned i)
   {
@@ -334,12 +349,22 @@ arabic_joining (hb_buffer_t *buffer, bool reversed)
       info[prev].arabic_shaping_action() = entry->prev_action;
       buffer->safe_to_insert_tatweel (hb_min (prev, i), hb_max (prev, i) + 1);
     }
+    else if (unlikely (prev == UINT_MAX && overlap && have_pre_context))
+    {
+      if (depends_on_previous (entry))
+	buffer->unsafe_to_break_from_context (0, i + 1);
+      else
+	/* Only the transparent characters before this letter. */
+	buffer->unsafe_to_concat (0, i);
+    }
     else
     {
       if (prev == UINT_MAX)
       {
         if (this_type >= JOINING_TYPE_R)
 	  buffer->unsafe_to_concat_from_outbuffer (0, i + 1);
+	else if (state == 2) /* The letter in pre-context could join. */
+	  buffer->unsafe_to_concat (0, i + 1);
       }
       else if (unlikely (entry->curr_action == FIN2 || entry->curr_action == FIN3))
       {
@@ -350,12 +375,8 @@ arabic_joining (hb_buffer_t *buffer, bool reversed)
 	/* If an edit makes these join, that flags them. All that needs
 	 * flagging here is any transparent characters between them. */
 	buffer->unsafe_to_concat_on_failure (prev, i);
-      else
-      {
-	if (this_type >= JOINING_TYPE_R ||
-	    (2 <= state && state <= 5) /* States that have a possible prev_action. */)
-	  buffer->unsafe_to_concat (hb_min (prev, i), hb_max (prev, i) + 1);
-      }
+      else if (may_join (this_type))
+	buffer->unsafe_to_concat (hb_min (prev, i), hb_max (prev, i) + 1);
     }
 
     info[i].arabic_shaping_action() = entry->curr_action;
@@ -379,6 +400,10 @@ arabic_joining (hb_buffer_t *buffer, bool reversed)
   /* Likewise for transparent characters before text yet to come. */
   if (overlap && prev != UINT_MAX)
     buffer->unsafe_to_concat_on_failure (prev, count);
+  else if (prev == UINT_MAX && buffer->concat_overlap () &&
+	   (have_pre_context || buffer->context_len[1]))
+    /* The entire run is transparent to joining across its two edges. */
+    buffer->unsafe_to_concat ();
 
   for (unsigned int i = 0; i < buffer->context_len[1]; i++)
   {
@@ -388,15 +413,23 @@ arabic_joining (hb_buffer_t *buffer, bool reversed)
       continue;
 
     const arabic_state_table_entry *entry = &arabic_state_table[state][this_type];
-    if (entry->prev_action != NONE && prev != UINT_MAX)
-    {
+    if (prev != UINT_MAX && entry->prev_action != NONE)
       info[prev].arabic_shaping_action() = entry->prev_action;
-      buffer->safe_to_insert_tatweel (prev, buffer->len);
-    }
-    else if (2 <= state && state <= 5) /* States that have a possible prev_action. */
+
+    /* In a reversed run the post-context precedes the first logical cluster. */
+    if ((prev == UINT_MAX || reversed) && buffer->concat_overlap () && depends_on_previous (entry))
+      buffer->unsafe_to_break_from_context (prev == UINT_MAX ? 0 : prev, count);
+    else if (prev == UINT_MAX)
     {
-      buffer->unsafe_to_concat (prev, buffer->len);
+      if (depends_on_previous (entry))
+	buffer->unsafe_to_concat ();
     }
+    else if (entry->prev_action != NONE)
+      buffer->safe_to_insert_tatweel (prev, count);
+    else if (overlap && depends_on_previous (entry))
+      buffer->unsafe_to_break (prev, count);
+    else if (!overlap && may_join (this_type))
+      buffer->unsafe_to_concat (prev, count);
     break;
   }
 }
