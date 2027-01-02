@@ -325,6 +325,10 @@ test_types_feature (void)
   hb_feature_to_string (&feature, buf, 100);
   g_assert_true (0 == strcmp ("abcd[1]", buf));
 
+  g_assert_true (hb_feature_from_string ("abcd[-1]", -1, &feature));
+  g_assert_cmpuint (feature.start, ==, HB_FEATURE_GLOBAL_END);
+  g_assert_cmpuint (feature.end, ==, HB_FEATURE_GLOBAL_END);
+
   g_assert_true (hb_feature_from_string ("abcd[1:4]=2", -1, &feature));
   hb_feature_to_string (&feature, buf, 100);
   g_assert_true (0 == strcmp ("abcd[1:4]=2", buf));

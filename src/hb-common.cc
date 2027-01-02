@@ -861,7 +861,9 @@ parse_feature_indices (const char **pp, const char *end, hb_feature_t *feature)
     parse_uint (pp, end, &feature->end);
   } else {
     if (has_start)
-      feature->end = feature->start + 1;
+      feature->end = feature->start == HB_FEATURE_GLOBAL_END
+		       ? HB_FEATURE_GLOBAL_END
+		       : feature->start + 1;
   }
 
   return parse_char (pp, end, ']');
