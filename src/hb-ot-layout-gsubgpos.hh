@@ -1209,7 +1209,8 @@ struct skipping_iterator_t
   HB_ALWAYS_INLINE
 #endif
   HB_HOT
-  bool next (unsigned *unsafe_to = nullptr, hb_codepoint_t glyph_data = 0)
+  bool next (unsigned *unsafe_to = nullptr, hb_codepoint_t glyph_data = 0,
+             bool match_only = false)
   {
     if ((signed) idx < (signed) end - 1)
     {
@@ -1219,9 +1220,9 @@ struct skipping_iterator_t
       {
         case MATCH: return true;
         case NOT_MATCH:
-          if (unsafe_to) *unsafe_to = idx + 1;
+          if (unsafe_to) *unsafe_to = idx + !(match_only && c->buffer->concat_overlap ());
           return false;
-        case SKIP: return next_slow (start, unsafe_to, glyph_data);
+        case SKIP: return next_slow (start, unsafe_to, glyph_data, match_only);
       }
     }
     if (unsafe_to) *unsafe_to = end;
@@ -1229,7 +1230,8 @@ struct skipping_iterator_t
   }
 
   HB_NEVER_INLINE
-  bool next_slow (unsigned start, unsigned *unsafe_to, hb_codepoint_t glyph_data)
+  bool next_slow (unsigned start, unsigned *unsafe_to, hb_codepoint_t glyph_data,
+                  bool match_only)
   {
     auto *info = c->buffer->info;
     while ((signed) idx < (signed) end - 1)
@@ -1242,7 +1244,7 @@ struct skipping_iterator_t
           return true;
         case NOT_MATCH:
           charge_skipped (idx - start - 1);
-          if (unsafe_to) *unsafe_to = idx + 1;
+          if (unsafe_to) *unsafe_to = idx + !(match_only && c->buffer->concat_overlap ());
           return false;
         case SKIP: continue;
       }
@@ -1256,7 +1258,8 @@ struct skipping_iterator_t
   HB_ALWAYS_INLINE
 #endif
   HB_HOT
-  bool prev (unsigned *unsafe_from = nullptr, hb_codepoint_t glyph_data = 0)
+  bool prev (unsigned *unsafe_from = nullptr, hb_codepoint_t glyph_data = 0,
+             bool match_only = false)
   {
     if (idx > 0)
     {
@@ -1266,9 +1269,9 @@ struct skipping_iterator_t
       {
         case MATCH: return true;
         case NOT_MATCH:
-          if (unsafe_from) *unsafe_from = hb_max (1u, idx) - 1u;
+          if (unsafe_from) *unsafe_from = match_only && c->buffer->concat_overlap () ? idx + 1 : hb_max (1u, idx) - 1u;
           return false;
-        case SKIP: return prev_slow (start, unsafe_from, glyph_data);
+        case SKIP: return prev_slow (start, unsafe_from, glyph_data, match_only);
       }
     }
     if (unsafe_from) *unsafe_from = 0;
@@ -1276,7 +1279,8 @@ struct skipping_iterator_t
   }
 
   HB_NEVER_INLINE
-  bool prev_slow (unsigned start, unsigned *unsafe_from, hb_codepoint_t glyph_data)
+  bool prev_slow (unsigned start, unsigned *unsafe_from, hb_codepoint_t glyph_data,
+                  bool match_only)
   {
     auto *out_info = c->buffer->out_info;
     while (idx > 0)
@@ -1289,7 +1293,7 @@ struct skipping_iterator_t
           return true;
         case NOT_MATCH:
           charge_skipped (start - idx - 1);
-          if (unsafe_from) *unsafe_from = hb_max (1u, idx) - 1u;
+          if (unsafe_from) *unsafe_from = match_only && c->buffer->concat_overlap () ? idx + 1 : hb_max (1u, idx) - 1u;
           return false;
         case SKIP: continue;
       }
@@ -2255,7 +2259,7 @@ static bool match_input (hb_ot_apply_context_t *c,
   for (unsigned int i = 1; i < count; i++)
   {
     unsigned unsafe_to;
-    if (!skippy_iter.next (&unsafe_to, input[i - 1]))
+    if (!skippy_iter.next (&unsafe_to, input[i - 1], true))
     {
       *end_position = unsafe_to;
       return_trace (false);
@@ -2530,7 +2534,7 @@ static bool match_backtrack (hb_ot_apply_context_t *c,
   for (unsigned int i = 0; i < count; i++)
   {
     unsigned unsafe_from;
-    if (!skippy_iter.prev (&unsafe_from, backtrack[i]))
+    if (!skippy_iter.prev (&unsafe_from, backtrack[i], true))
     {
       *match_start = unsafe_from;
       return_trace (false);
@@ -2570,7 +2574,7 @@ static bool match_lookahead (hb_ot_apply_context_t *c,
   for (unsigned int i = 0; i < count; i++)
   {
     unsigned unsafe_to;
-    if (!skippy_iter.next (&unsafe_to, lookahead[i]))
+    if (!skippy_iter.next (&unsafe_to, lookahead[i], true))
     {
       *end_index = unsafe_to;
       return_trace (false);
@@ -3415,7 +3419,7 @@ static inline bool context_apply_lookup (hb_ot_apply_context_t *c,
   }
   else
   {
-    c->buffer->unsafe_to_concat (c->buffer->idx, match_end);
+    c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, match_end);
     ret = false;
   }
 
@@ -3745,12 +3749,12 @@ struct RuleSetOf
       }
 
       first = &c->buffer->info[skippy_iter.idx];
-      unsafe_to1 = skippy_iter.idx + 1;
+      unsafe_to1 = c->buffer->concat_failure_end (skippy_iter.idx);
 
       if (digest && lookup_context.get_value &&
 	  !digest->may_have (lookup_context.get_value (*first, lookup_context.match_data)))
 	{
-	  c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to1);
+	  c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, unsafe_to1);
 	  return_trace (false);
 	}
     }
@@ -3770,13 +3774,13 @@ struct RuleSetOf
 		{
 		  /* Flag for the rules that failed first, as applying moves idx. */
 		  if (unsafe_to_concat)
-		    c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to1);
+		    c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, unsafe_to1);
 		  return _.apply (c, lookup_context);
 		})
       | hb_any
       ;
       if (unsafe_to_concat && !ret)
-	c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to1);
+	c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, unsafe_to1);
       return_trace (ret);
     }
     matched = skippy_iter.next ();
@@ -3790,7 +3794,7 @@ struct RuleSetOf
       }
 
       second = &c->buffer->info[skippy_iter.idx];
-      unsafe_to2 = skippy_iter.idx + 1;
+      unsafe_to2 = c->buffer->concat_failure_end (skippy_iter.idx);
     }
 
     auto match_input = lookup_context.funcs.match;
@@ -3813,7 +3817,7 @@ struct RuleSetOf
 	{
 	  /* Flag for the rules that failed first, as applying moves idx. */
 	  if (unsafe_to != (unsigned) -1)
-	    c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to);
+	    c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, unsafe_to);
 	  if (r.apply (c, lookup_context))
 	    return_trace (true);
 	}
@@ -3836,7 +3840,7 @@ struct RuleSetOf
       }
     }
     if (likely (unsafe_to != (unsigned) -1))
-      c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to);
+      c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, unsafe_to);
 
     return_trace (false);
   }
@@ -5002,7 +5006,7 @@ static inline bool chain_context_apply_lookup (hb_ot_apply_context_t *c,
 			   lookup_context.funcs.match[2], lookup_context.match_data[2],
 			   match_end, &end_index)))
   {
-    c->buffer->unsafe_to_concat (c->buffer->idx, end_index);
+    c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, end_index);
     return false;
   }
 
@@ -5011,7 +5015,7 @@ static inline bool chain_context_apply_lookup (hb_ot_apply_context_t *c,
 			lookup_context.funcs.match[0], lookup_context.match_data[0],
 			&start_index))
   {
-    c->buffer->unsafe_to_concat_from_outbuffer (start_index, end_index);
+    c->buffer->unsafe_to_concat_on_failure (start_index, end_index, true);
     return false;
   }
 
@@ -5415,12 +5419,12 @@ struct ChainRuleSetOf
       }
 
       first = &c->buffer->info[skippy_iter.idx];
-      unsafe_to1 = skippy_iter.idx + 1;
+      unsafe_to1 = c->buffer->concat_failure_end (skippy_iter.idx);
 
       if (digest && lookup_context.get_input_value &&
 	  !digest->may_have (lookup_context.get_input_value (*first, lookup_context.match_data[1])))
 	{
-	  c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to1);
+	  c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, unsafe_to1);
 	  return_trace (false);
 	}
     }
@@ -5442,13 +5446,13 @@ struct ChainRuleSetOf
 		{
 		  /* Flag for the rules that failed first, as applying moves idx. */
 		  if (unsafe_to_concat)
-		    c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to1);
+		    c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, unsafe_to1);
 		  return _.apply (c, lookup_context);
 		})
       | hb_any
       ;
       if (unsafe_to_concat && !ret)
-	c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to1);
+	c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, unsafe_to1);
       return_trace (ret);
     }
     matched = skippy_iter.next ();
@@ -5462,7 +5466,7 @@ struct ChainRuleSetOf
       }
 
       second = &c->buffer->info[skippy_iter.idx];
-      unsafe_to2 = skippy_iter.idx + 1;
+      unsafe_to2 = c->buffer->concat_failure_end (skippy_iter.idx);
     }
 
     auto match_input = lookup_context.funcs.match[1];
@@ -5495,7 +5499,7 @@ struct ChainRuleSetOf
 	{
 	  /* Flag for the rules that failed first, as applying moves idx. */
 	  if (unsafe_to != (unsigned) -1)
-	    c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to);
+	    c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, unsafe_to);
 	  if (r.apply (c, lookup_context))
 	    return_trace (true);
 	}
@@ -5521,7 +5525,7 @@ struct ChainRuleSetOf
       }
     }
     if (likely (unsafe_to != (unsigned) -1))
-      c->buffer->unsafe_to_concat (c->buffer->idx, unsafe_to);
+      c->buffer->unsafe_to_concat_on_failure (c->buffer->idx, unsafe_to);
 
     return_trace (false);
   }

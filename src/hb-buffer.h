@@ -87,54 +87,24 @@ typedef struct hb_glyph_info_t {
  * 				   This can be used to optimize paragraph
  * 				   layout, by avoiding re-shaping of each line
  * 				   after line-breaking.
- * @HB_GLYPH_FLAG_UNSAFE_TO_CONCAT: Indicates that if input text is changed on one
- * 				   side of the beginning of the cluster this glyph
- * 				   is part of, then the shaping results for the
- * 				   other side might change.
- * 				   Note that the absence of this flag will NOT by
- * 				   itself mean that it IS safe to concat text.
- * 				   Only two pieces of text both of which clear of
- * 				   this flag can be concatenated safely.
- * 				   This can be used to optimize paragraph
- * 				   layout, by avoiding re-shaping of each line
- * 				   after line-breaking, by limiting the
- * 				   reshaping to a small piece around the
- * 				   breaking position only, even if the breaking
- * 				   position carries the
- * 				   #HB_GLYPH_FLAG_UNSAFE_TO_BREAK or when
- * 				   hyphenation or other text transformation
- * 				   happens at line-break position, in the following
- * 				   way:
- * 				   1. Iterate back from the line-break position
- * 				   until the first cluster start position that is
- * 				   NOT unsafe-to-concat, 2. shape the segment from
- * 				   there till the end of line, 3. check whether the
- * 				   resulting glyph-run also is clear of the
- * 				   unsafe-to-concat at its start-of-text position;
- * 				   if it is, just splice it into place and the line
- * 				   is shaped; If not, move on to a position further
- * 				   back that is clear of unsafe-to-concat and retry
- * 				   from there, and repeat.
- * 				   At the start of next line a similar algorithm can
- * 				   be implemented. That is: 1. Iterate forward from
- * 				   the line-break position until the first cluster
- * 				   start position that is NOT unsafe-to-concat, 2.
- * 				   shape the segment from beginning of the line to
- * 				   that position, 3. check whether the resulting
- * 				   glyph-run also is clear of the unsafe-to-concat
- * 				   at its end-of-text position; if it is, just splice
- * 				   it into place and the beginning is shaped; If not,
- * 				   move on to a position further forward that is clear
- * 				   of unsafe-to-concat and retry up to there, and repeat.
- * 				   A slight complication will arise in the
- * 				   implementation of the algorithm above,
- * 				   because while our buffer API has a way to
- * 				   return flags for position corresponding to
- * 				   start-of-text, there is currently no position
- * 				   corresponding to end-of-text.  This limitation
- * 				   can be alleviated by shaping more text than needed
- * 				   and looking for unsafe-to-concat flag within text
- * 				   clusters.
+ * @HB_GLYPH_FLAG_UNSAFE_TO_CONCAT: Indicates that if input text is changed on
+ * 				   one side of the beginning of the cluster this
+ * 				   glyph is part of, then the shaping results for
+ * 				   the other side might change.
+ * 				   What is possible where this flag is not present
+ * 				   depends on the mode, which is set with
+ * 				   hb_buffer_set_unsafe_to_concat_mode().
+ * 				   With #HB_BUFFER_UNSAFE_TO_CONCAT_MODE_DEFAULT,
+ * 				   two pieces of text that were shaped separately
+ * 				   can be concatenated if both are clear of this
+ * 				   flag where they meet.
+ * 				   With #HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLAP,
+ * 				   a shaping result can be updated after a change to
+ * 				   the text by re-shaping the change and some
+ * 				   unchanged text next to it. Many more positions
+ * 				   are clear of this flag then.
+ * 				   See [Reusing shaping results][reusing-shaping-results]
+ * 				   for how to use this.
  * 				   The #HB_GLYPH_FLAG_UNSAFE_TO_BREAK flag will
  * 				   always imply this flag.
  *				   To use this flag, you must enable the buffer flag
@@ -413,6 +383,61 @@ hb_buffer_set_flags (hb_buffer_t       *buffer,
 
 HB_EXTERN hb_buffer_flags_t
 hb_buffer_get_flags (const hb_buffer_t *buffer);
+
+/**
+ * hb_buffer_unsafe_to_concat_mode_t:
+ * @HB_BUFFER_UNSAFE_TO_CONCAT_MODE_DEFAULT: Produce flags for concatenating
+ *   independently shaped text. See
+ *   [Joining separate results][joining-separate-results].
+ * @HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLAP: Produce flags for incremental
+ *   reshaping with unchanged overlap.
+ *
+ * Selects the guarantee provided by #HB_GLYPH_FLAG_UNSAFE_TO_CONCAT. Both
+ * modes require #HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT.
+ *
+ * In overlap mode, let | denote a cluster boundary clear of the flag and
+ * [X] the shaped result of X. Given [A | M | B], where M is nonempty unchanged
+ * text, shape A' M with the same font, segment properties, and mode. If its
+ * result is [A' | M], the old shaped B can be appended to obtain [A' M B].
+ * The symmetric operation can reuse a prefix. The overlap must contain glyphs;
+ * input consisting only of removed characters is insufficient. If the interior
+ * boundary is unsafe, another one further into M that is clear in both results
+ * will do. See [Updating a result][updating-a-result] for the full procedure.
+ *
+ * Keep the same features on the overlap and all reused text. Adjust feature
+ * ranges when cluster values shift. Treat changes in the features applied to
+ * a character as edits to that character. Preserve context and the BOT and
+ * EOT flags at original run edges only. At an interior cut, omit context
+ * beyond the cut and clear the corresponding flag.
+ * In overlap mode, the Arabic shaper can mark the first cluster
+ * #HB_GLYPH_FLAG_UNSAFE_TO_BREAK when its form depends on pre-context.
+ * A run of transparent characters can carry a join across both edges.
+ * If the context changes, reconsider the neighboring runs too.
+ *
+ * Clear boundaries also permit splitting, as with
+ * #HB_GLYPH_FLAG_UNSAFE_TO_BREAK. They do not permit concatenating unrelated
+ * pieces without overlap. Cached shaping results must retain their mode.
+ * No guarantee is made that all usable boundaries are reported.
+ *
+ * DirectWrite's `canBreakShapingAfter` supports a similar overlap rule.
+ * At a usable boundary, DirectWrite sets this bit on the preceding UTF-16
+ * code unit. HarfBuzz leaves #HB_GLYPH_FLAG_UNSAFE_TO_CONCAT clear on the
+ * following cluster in logical order. The engines can report different
+ * boundaries.
+ *
+ * XSince: REPLACEME
+ */
+typedef enum {
+  HB_BUFFER_UNSAFE_TO_CONCAT_MODE_DEFAULT = 0,
+  HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLAP = 1
+} hb_buffer_unsafe_to_concat_mode_t;
+
+HB_EXTERN void
+hb_buffer_set_unsafe_to_concat_mode (hb_buffer_t *buffer,
+                                    hb_buffer_unsafe_to_concat_mode_t mode);
+
+HB_EXTERN hb_buffer_unsafe_to_concat_mode_t
+hb_buffer_get_unsafe_to_concat_mode (const hb_buffer_t *buffer);
 
 /**
  * hb_buffer_cluster_level_t:

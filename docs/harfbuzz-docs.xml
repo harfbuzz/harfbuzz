@@ -49,6 +49,7 @@
       <xi:include href="usermanual-fonts-and-faces.xml"/>
       <xi:include href="usermanual-opentype-features.xml"/>
       <xi:include href="usermanual-clusters.xml"/>
+      <xi:include href="usermanual-reusing-shaping-results.xml"/>
       <xi:include href="usermanual-utilities.xml"/>
       <xi:include href="usermanual-integration.xml"/>
   </part>
@@ -134,6 +135,7 @@
          <xi:include href="xml/tree_index.sgml"/>
       </chapter-->
 
+      <index id="api-index-REPLACEME"><title>Index of new symbols in REPLACEME</title><xi:include href="xml/api-index-REPLACEME.xml"><xi:fallback /></xi:include></index>
       <index id="api-index-full"><title>API Index</title><xi:include href="xml/api-index-full.xml"><xi:fallback /></xi:include></index>
       <index id="deprecated-api-index"><title>Index of deprecated API</title><xi:include href="xml/api-index-deprecated.xml"><xi:fallback /></xi:include></index>
 

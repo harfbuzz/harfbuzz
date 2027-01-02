@@ -78,6 +78,7 @@ struct hb_buffer_t
   hb_unicode_funcs_t *unicode; /* Unicode functions */
   hb_buffer_flags_t flags; /* BOT / EOT / etc. */
   hb_buffer_cluster_level_t cluster_level;
+  hb_buffer_unsafe_to_concat_mode_t unsafe_to_concat_mode;
   hb_codepoint_t replacement; /* U+FFFD or something else. */
   hb_codepoint_t invisible; /* 0 or something else. */
   hb_codepoint_t not_found; /* 0 or something else. */
@@ -549,6 +550,41 @@ struct hb_buffer_t
 		      start, end,
 		      true);
   }
+  /* The dependency starts before the buffer, so include the first cluster. */
+  void unsafe_to_break_from_context (unsigned int start, unsigned int end)
+  {
+    _set_glyph_flags (HB_GLYPH_FLAG_UNSAFE_TO_BREAK | HB_GLYPH_FLAG_UNSAFE_TO_CONCAT,
+		      start, end);
+  }
+  bool concat_overlap () const
+  { return unsafe_to_concat_mode == HB_BUFFER_UNSAFE_TO_CONCAT_MODE_OVERLAP; }
+
+  /* End of the matched prefix when the glyph at i mismatches. */
+  unsigned concat_failure_end (unsigned i) const
+  { return i + !concat_overlap (); }
+
+  /* The endpoints exclude the mismatched glyph in overlap mode. Script
+   * shapers keep using the conservative unsafe_to_concat() helpers. */
+  void unsafe_to_concat_on_failure (unsigned start, unsigned end,
+                                   bool from_out_buffer = false)
+  {
+    if (likely ((flags & HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT) == 0))
+      return;
+    if (concat_overlap ())
+    {
+      if (track_concat && HB_BUFFER_CLUSTER_LEVEL_IS_MONOTONE (cluster_level) &&
+	  (from_out_buffer && have_output ? out_len - idx : 0) + end - start > 2)
+	_track_unsafe_to_concat (start, end, from_out_buffer, true);
+      else
+	_set_glyph_flags (HB_GLYPH_FLAG_UNSAFE_TO_CONCAT, start, end,
+			  true, from_out_buffer);
+    }
+    else if (from_out_buffer)
+      unsafe_to_concat_from_outbuffer (start, end);
+    else
+      unsafe_to_concat (start, end);
+  }
+
   void safe_to_insert_tatweel (unsigned int start = 0, unsigned int end = -1)
   {
     if ((flags & HB_BUFFER_FLAG_PRODUCE_SAFE_TO_INSERT_TATWEEL) == 0)
@@ -566,9 +602,10 @@ struct hb_buffer_t
   void forget_concat () { concat_start = concat_end = 0; }
 
   /* Lookups flag much the same glyphs over and over. Flag the new ones.
-   * Not worth it for short ranges. */
+   * Not worth it for short ranges. If interior, clusters must be monotone. */
   HB_NEVER_INLINE
-  void _track_unsafe_to_concat (unsigned int start, unsigned int end, bool from_out_buffer)
+  void _track_unsafe_to_concat (unsigned int start, unsigned int end, bool from_out_buffer,
+				bool interior = false)
   {
     end = hb_min (end, len);
     unsigned out_count = have_output ? out_len : 0;
@@ -576,6 +613,30 @@ struct hb_buffer_t
     if (!(from_out_buffer && have_output)) start = start - in_start + out_count;
     end = end - in_start + out_count;
     if (unlikely ((int) start >= (int) end)) return;
+
+    if (interior)
+    {
+      /* Leave out the lowest cluster. Find it from the other end, as it can
+       * be long, passing over the glyphs known to be flagged. */
+      auto cluster = [&] (unsigned i)
+      { return i < out_count ? out_info[i].cluster : info[i - out_count + in_start].cluster; };
+      unsigned first = cluster (start), last = cluster (end - 1);
+      if (first <= last)
+      {
+	unsigned i = end;
+	while (i > start && cluster (i - 1) != first)
+	  i = concat_start < i && i <= concat_end ? hb_max (concat_start, start) : i - 1;
+	start = i;
+      }
+      else
+      {
+	unsigned i = start;
+	while (i < end && cluster (i) != last)
+	  i = concat_start <= i && i < concat_end ? hb_min (concat_end, end) : i + 1;
+	end = i;
+      }
+      if (start == end) return;
+    }
 
     unsigned new_start = start, new_end = end;
     if (concat_start <= start && start <= concat_end)

@@ -94,3 +94,111 @@
 ../fonts/4ebf8a8f4fce67bac026b38d1c78051f98b338f8.ttf;--direction=rtl --script=latn --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0078,U+0064,U+0062;[12=2+600#2|4=1+600#2|10=0+600#2]
 ../fonts/4ebf8a8f4fce67bac026b38d1c78051f98b338f8.ttf;--direction=rtl --script=latn --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0062;[12=0+600#2]
 ../fonts/4ebf8a8f4fce67bac026b38d1c78051f98b338f8.ttf;--direction=rtl --script=latn --show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot;U+0078,U+0063;[12=1+600#2|10=0+600#2]
+
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names --features=dist=0;U+0054,U+0068,U+0065;[28=0+600#2|9=1+600#2|6=2+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=dist=0;U+0054,U+0068,U+0065;[28=0+600|9=1+600|6=2+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names --features=dist=0;U+0054,U+006F;[28=0+500|16=1+600#3]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=dist=0;U+0054,U+006F;[28=0+500|16=1+600#3]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names --features=dist=0;U+0061,U+0062;[2=0+600#2|3=1+600#2]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=dist=0;U+0061,U+0062;[2=0+600|3=1+600#2]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names --features=dist=0;U+0061,U+0062,U+0078;[2=0+600#2|3=1+600#2|25=2+600#2]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=dist=0;U+0061,U+0062,U+0078;[2=0+600|3=1+600#2|25=2+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names --features=dist=0;U+0061,U+0062,U+0063;[33=0+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=dist=0;U+0061,U+0062,U+0063;[33=0+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names;U+003C,U+0021,U+002D,U+0078;[29=0+600#2|31=1+600#2|32=2+600#2|25=3+600#2]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names;U+003C,U+0021,U+002D,U+0078;[29=0+600|31=1+600#2|32=2+600#2|25=3+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names;U+003C,U+0021,U+002D,U+002D;[33=0+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names;U+003C,U+0021,U+002D,U+002D;[33=0+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names;U+0066,U+0071;[7=0+600#2|18=1+600#2]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names;U+0066,U+0071;[7=0+600|18=1+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names;U+0066,U+0061;[33=0+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names;U+0066,U+0061;[33=0+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names --features=dist=0;U+0061,U+0062,U+0064,U+0078;[2=0+600#2|34=1+600#3|5=2+600#3|25=3+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=dist=0;U+0061,U+0062,U+0064,U+0078;[2=0+600|34=1+600#3|5=2+600#3|25=3+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names --features=dist=0;U+0065,U+0062,U+0065,U+0078;[6=0+600#2|3=1+600#2|6=2+600#2|25=3+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=dist=0;U+0065,U+0062,U+0065,U+0078;[6=0+600|3=1+600|6=2+600|25=3+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names --features=dist=0;U+0061,U+0062,U+0065,U+0078;[2=0+600#2|34=1+600#3|6=2+600#3|25=3+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=dist=0;U+0061,U+0062,U+0065,U+0078;[2=0+600|34=1+600#3|6=2+600#3|25=3+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names --features=dist=0;U+0061,U+0301,U+0062,U+0078;[2=0+600#2|35=0+0#2|3=2+600#2|25=3+600#2]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=dist=0;U+0061,U+0301,U+0062,U+0078;[2=0+600|35=0+0|3=2+600#2|25=3+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names --features=dist=1;U+0054,U+0078;[28=0+600#2|25=1+600#2]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=dist=1;U+0054,U+0078;[28=0+600|25=1+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --no-glyph-names --features=dist=1;U+0054,U+006F;[28=0+450|16=1+600#3]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=dist=1;U+0054,U+006F;[28=0+450|16=1+600#3]
+
+# Changing x to o would kern T across the skipped fa ligature (PairPos 1)
+# or the zero-width space (PairPos 2). Neither is sufficient overlap.
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=dist=0;U+006F,U+0054,U+0066,U+0061,U+0078;[16=0+600|28=1+600|33=2+600#2|25=4+600]
+../fonts/unsafe-to-concat-overlap.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --features=kern=0;U+006F,U+0054,U+200B,U+0078;[16=0+600|28=1+600|1=2+0#2|25=3+600]
+
+# The verifier must preserve the joining context outside the edited run.
+../fonts/65984dfce552a785f564422aadf4715fa07795ad.ttf;--unsafe-to-concat --unsafe-to-concat-mode=1 --direction=rtl --script=arab --unicodes-before=0628;U+200B,U+0628,U+0020,U+0020,U+0020,U+0020;[.notdef=5+600|.notdef=4+600|.notdef=3+600|.notdef=2+600|uniFE90=0+821]
+../fonts/65984dfce552a785f564422aadf4715fa07795ad.ttf;--unsafe-to-concat --unsafe-to-concat-mode=1 --direction=rtl --script=arab --unicodes-after=0628;U+0020,U+0020,U+0020,U+0020,U+0628,U+064E;[uni064E=4@167,-245+0|uniFE91=4+301|.notdef=3+600|.notdef=2+600|.notdef=1+600|.notdef=0+600]
+
+# A shorter rule applying after longer ones failed. The glyphs that the longer
+# ones matched need marking after the rule applied, across skipped marks too.
+../fonts/4ebf8a8f4fce67bac026b38d1c78051f98b338f8.ttf;--script=latn --direction=ltr --show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --font-funcs=ot;U+0078,U+0061,U+0064,U+0078;[10=0+600|12=1+600|4=2+600#2|10=3+600]
+../fonts/4ebf8a8f4fce67bac026b38d1c78051f98b338f8.ttf;--script=latn --direction=ltr --show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --font-funcs=ot;U+0078,U+0062,U+0064,U+0078;[10=0+600|12=1+600|4=2+600#2|10=3+600]
+../fonts/b052467f084f2b34aa5479eaf80253965bd82182.ttf;--script=latn --direction=ltr --show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --font-funcs=ot;U+0062,U+0061,U+0068,U+0078;[2=0+600|11=1+600|8=2@-600,0+0#2|9=3+600]
+../fonts/ea907d3d9cda29f77bffe3e526adacc30283bfb6.ttf;--script=latn --direction=ltr --show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --no-glyph-names --font-funcs=ot;U+0078,U+0068,U+0062,U+0061;[9=0+600|8=1@-600,0+0|2=2+600|11=3+600]
+
+# Overlap mode, joining scripts. Letters that don't join can be cut between, in
+# arabic_joining as well as in cursive attachment. Letters that join can't.
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=0;U+0627,U+0628;[3=1+600#2|2=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0627,U+0628;[3=1+600|2=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0627,U+0628,U+062F,U+0627;[2=3+600|15=2+600#7|11=1+600|2=0+600#2]
+
+# Nor can a Syriac alaph from the letter that selects its form without joining it.
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0715,U+0710;[18=1+600#3|7=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0718,U+0710;[17=1+600#3|8=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0020,U+0710;[5=1+600|1=0+600]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0718,U+0712;[6=1+600|8=0+600#2]
+
+# Transparent characters stay with the letter before them, as what follows them
+# might depend on that letter.
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0628,U+200E;[1=1+0#2|3=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0718,U+200E;[1=1+0#2|8=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --no-glyph-names --font-funcs=ot --unsafe-to-concat-mode=1;U+0718,U+200E,U+0020;[1=2+600|1=1+0#2|8=0+600#2]
+
+# Simple legacy kerning. Only oo and pp kern in this font.
+../fonts/96f3faa6073bb9ea911e6478716c117667300750.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --font-funcs=ot;U+006F,U+0070,U+006F,U+0070;[o=0+500#2|p=1+500#2|o=2+500#2|p=3+500#2]
+../fonts/96f3faa6073bb9ea911e6478716c117667300750.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot;U+006F,U+0070,U+006F,U+0070;[o=0+500|p=1+500|o=2+500|p=3+500]
+../fonts/96f3faa6073bb9ea911e6478716c117667300750.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot;U+0070,U+006F,U+006F,U+0070;[p=0+500|o=1+475|o=2@-25,0+475#3|p=3+500]
+../fonts/96f3faa6073bb9ea911e6478716c117667300750.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --direction=rtl;U+0070,U+006F,U+006F,U+0070;[p=3+500|o=2+475#3|o=1@-25,0+475|p=0+500]
+../fonts/96f3faa6073bb9ea911e6478716c117667300750.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --features=kern=0;U+0070,U+006F,U+006F,U+0070;[p=0+500|o=1+500|o=2+500|p=3+500]
+
+# A changed or newly appended C could kern with A across the ZWSP.
+../fonts/b121d4306b2e3add5abbaad21d95fcf04aacbd64.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --invisible-glyph=1;U+0041,U+200B,U+0042;[A=0+1296|A=1+0#2|B=2+1327]
+../fonts/b121d4306b2e3add5abbaad21d95fcf04aacbd64.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --invisible-glyph=1;U+0041,U+200B;[A=0+1296|A=1+0#2]
+../fonts/b121d4306b2e3add5abbaad21d95fcf04aacbd64.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --invisible-glyph=1;U+0041,U+200B,U+0043;[A=0+1275|A=1+0#3|C=2@-20,0+1272#3]
+
+# Cross-stream and state-machine kerning still flag the entire run.
+../fonts/187957e1a42ebc0d7dbcdef988433f14e3d3cd48.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot;U+0063,U+0064,U+0065;[c=0+500#2|d=1+500#2|e=2+500#2]
+../fonts/16bc3e18d63b187154175a061b865e2b5ab92209.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot;U+0063,U+0063,U+0063;[c=0+530#2|c=1+530#2|c=2+530#2]
+
+# The pre-context can rule out joining or select a form across a run edge.
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0020;U+0628;[beh=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0020;U+0628;[beh=0+600]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0628;U+0628;[beh.fina=0+600#3]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0628,200B;U+0628;[beh.fina=0+600#3]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0628;U+200B,U+0628;[beh.fina=1+600#3|space=0+0#3]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0020 --features=curs=0;U+200B,U+0628;[beh=1+600|space=0+0#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0020 --unicodes-after=0020;U+0628;[beh=0+600]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=200B;U+0628;[beh=0+600#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=syrc --direction=rtl --unicodes-before=0715;U+0710;[alaph.fin3=0+600#3]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=syrc --direction=rtl --unicodes-before=0718;U+0710;[alaph.fin2=0+600#3]
+
+# Joining can cross an entire run of transparent characters.
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0628 --unicodes-after=0628;U+00AD,U+200B;[space=1+0#2|space=0+0#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0628 --unicodes-after=0628;U+00AD,U+200B;[space=1+0#3|space=0+0#3]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0628 --unicodes-after=0020;U+200B;[space=0+0#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=syrc --direction=rtl --unicodes-before=0715 --unicodes-after=0710;U+200B;[space=0+0#3]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=syrc --direction=rtl --unicodes-after=0710;U+0715,U+200B;[space=1+0#3|dalath=0+600#2]
+
+# In default mode either edge can join after an edit.
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=0 --font-funcs=ot --script=arab --direction=rtl --unicodes-before=0628 --unicodes-after=0628;U+200B,U+0020,U+200B,U+200B;[space=3+0#2|space=2+0#2|space=1+600#2|space=0+0#2]
+
+# Reversing the run also swaps the context.
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=ltr --unicodes-before=0628;U+200B,U+0628;[space=0+0#3|beh.init=1+600#3]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=ltr --unicodes-before=0628;U+200B,U+200B,U+200B,U+200B;[space=0+0#2|space=1+0#2|space=2+0#2|space=3+0#2]
+../fonts/unsafe-to-concat-overlap-joining.ttf;--show-flags --unsafe-to-concat --unsafe-to-concat-mode=1 --font-funcs=ot --script=arab --direction=ltr --unicodes-before=0628;U+200B,U+200B,U+0627,U+0628;[space=0+0#2|space=1+0#2|alef.fina=2+600#2|beh.init=3+600#7]

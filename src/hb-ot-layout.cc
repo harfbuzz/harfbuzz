@@ -2112,6 +2112,27 @@ apply_string (OT::hb_ot_apply_context_t *c,
   return ret;
 }
 
+/* Whether a lookup that no glyph in the buffer can match second needs to be
+ * applied nonetheless, for the unsafe-to-concat flags it sets if it fails.
+ * In overlap mode, a GSUB lookup that fails at the second glyph only flags
+ * glyphs that it skipped to get there. */
+template <typename Proxy>
+static inline bool
+second_miss_sets_flags (const typename Proxy::Lookup &lookup,
+			const hb_buffer_t *buffer)
+{
+  if (likely (!(buffer->flags & HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT)))
+    return false;
+
+  const unsigned may_skip = OT::LookupFlag::IgnoreFlags |
+			    OT::LookupFlag::UseMarkFilteringSet |
+			    OT::LookupFlag::MarkAttachmentType;
+  return !buffer->concat_overlap () ||
+	 Proxy::table_index != 0u ||
+	 (buffer->scratch_flags & HB_BUFFER_SCRATCH_FLAG_HAS_DEFAULT_IGNORABLES) ||
+	 (lookup.get_props () & may_skip);
+}
+
 template <typename Proxy>
 inline void hb_ot_map_t::apply (const Proxy &proxy,
 				const hb_ot_shape_plan_t *plan,
@@ -2145,8 +2166,8 @@ inline void hb_ot_map_t::apply (const Proxy &proxy,
 
       /* Only try applying the lookup if there is any overlap. */
       if (accel->digest.may_intersect (buffer->digest) &&
-	  ((buffer->flags & HB_BUFFER_FLAG_PRODUCE_UNSAFE_TO_CONCAT) ||
-	   accel->digest_second.may_intersect (buffer->digest)))
+	  (accel->digest_second.may_intersect (buffer->digest) ||
+	   second_miss_sets_flags<Proxy> (proxy.accel.table->get_lookup (lookup_index), buffer)))
       {
 	c.set_lookup_index (lookup_index);
 	c.set_lookup_mask (lookup.mask, false);

@@ -12,6 +12,7 @@ tests = [
   'test-be-subset-tables.c',
   'test-blob.c',
   'test-buffer.c',
+  'test-buffer-concat.c',
   'test-c.c',
   'test-collect-unicodes.c',
   'test-cplusplus.cc',

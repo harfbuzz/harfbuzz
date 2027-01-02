@@ -1159,7 +1159,11 @@ struct KerxTable
   bool apply (AAT::hb_aat_apply_context_t *c,
 	      const kern_accelerator_data_t &accel_data) const
   {
-    c->buffer->unsafe_to_concat ();
+    /* In overlap mode the pair iterator can flag simple 'kern' tables.
+     * State machines and cross-stream offsets can affect later glyphs. */
+    if (!c->buffer->concat_overlap () || T::Types::extended ||
+	has_state_machine () || has_cross_stream ())
+      c->buffer->unsafe_to_concat ();
 
     typedef typename T::SubTable SubTable;
 

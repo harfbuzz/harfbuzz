@@ -51,7 +51,9 @@ struct hb_kern_machine_t
     if (!buffer->message (font, "start kern"))
       return;
 
-    buffer->unsafe_to_concat ();
+    bool overlap = buffer->concat_overlap ();
+    if (!overlap)
+      buffer->unsafe_to_concat ();
     OT::hb_ot_apply_context_t c (1, font, buffer, hb_blob_get_empty ());
     c.set_lookup_mask (kern_mask);
     c.set_lookup_props (OT::LookupFlag::IgnoreMarks);
@@ -81,10 +83,16 @@ struct hb_kern_machine_t
 	unsigned unsafe_to;
 	if (unlikely (!skippy_iter.next (&unsafe_to)))
 	{
+	  if (overlap)
+	    buffer->unsafe_to_concat_on_failure (i, unsafe_to);
 	  idx = unsafe_to;
 	  continue;
 	}
 	j = skippy_iter.idx;
+	/* Even a zero pair can start kerning across the skipped glyphs
+	 * when the second glyph changes. */
+	if (overlap)
+	  buffer->unsafe_to_concat_on_failure (i, j);
       }
 
       hb_position_t kern = driver.get_kerning (info[i].codepoint,

@@ -269,7 +269,7 @@ struct ReverseChainSingleSubstFormat1_2
     }
     else
     {
-      c->buffer->unsafe_to_concat_from_outbuffer (start_index, end_index);
+      c->buffer->unsafe_to_concat_on_failure (start_index, end_index, true);
       return_trace (false);
     }
   }
