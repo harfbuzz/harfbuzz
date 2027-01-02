@@ -19,7 +19,7 @@ HarfBuzz doesn't promise to find all boundaries that would be safe. In overlap m
 - Marks that could attach to a glyph but found none.
 - What the shapers for specific scripts flag, other than letters that could join but don't.
 - Runs in Arabic and other joining scripts that are shaped against the direction of the script.
-- `kern` tables, and Apple Advanced Typography tables such as `morx` and `kerx`.
+- `kern` tables with state machines or cross-stream kerning, and Apple Advanced Typography tables such as `morx` and `kerx`.
 
 ## Relation to DirectWrite
 
