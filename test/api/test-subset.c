@@ -1604,6 +1604,20 @@ test_subset_axis_range_from_string (void)
   g_assert_true (isnan (max));
 
   g_assert_false (hb_subset_axis_range_from_string ("abc", -1, &min, &max, &def));
+
+  /* Allow whitespace around numbers, including before a colon. */
+  g_assert_true (hb_subset_axis_range_from_string ("500 ", -1, &min, &max, &def));
+  g_assert_cmpfloat (def, ==, 500.f);
+  g_assert_true (hb_subset_axis_range_from_string ("100 : 200 : 300 ", -1, &min, &max, &def));
+  g_assert_cmpfloat (min, ==, 100.f);
+  g_assert_cmpfloat (def, ==, 200.f);
+  g_assert_cmpfloat (max, ==, 300.f);
+  g_assert_false (hb_subset_axis_range_from_string ("100: 200 junk :300", -1, &min, &max, &def));
+
+  /* Trailing junk in any component is not a valid number. */
+  g_assert_false (hb_subset_axis_range_from_string ("500junk", -1, &min, &max, &def));
+  g_assert_false (hb_subset_axis_range_from_string ("100junk:200", -1, &min, &max, &def));
+  g_assert_false (hb_subset_axis_range_from_string ("100:200junk:300", -1, &min, &max, &def));
 }
 
 static void
