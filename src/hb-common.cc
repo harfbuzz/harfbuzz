@@ -757,11 +757,13 @@ parse_uint (const char **pp, const char *end, unsigned int *pv)
 static bool
 parse_uint32 (const char **pp, const char *end, uint32_t *pv)
 {
-  /* Intentionally use hb_parse_int inside instead of hb_parse_uint,
-   * such that -1 turns into "big number"... */
+  /* Leave a negative value unconsumed.  Without '=', the caller would
+   * otherwise accept "kern -1" as a bare "kern". */
+  const char *p = *pp;
   int v;
-  if (unlikely (!hb_parse_int (pp, end, &v))) return false;
+  if (unlikely (!hb_parse_int (&p, end, &v) || v < 0)) return false;
 
+  *pp = p;
   *pv = v;
   return true;
 }
