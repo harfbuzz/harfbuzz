@@ -49,6 +49,7 @@
 #define OT_Symbol I_Cat(Symbol)
 #define OT_CS I_Cat(CS)
 #define OT_SMPst I_Cat(SMPst)
+#define OT_CM2 I_Cat(CM2)
 /* khmer */
 #define OT_VAbv K_Cat(VAbv)
 #define OT_VBlw K_Cat(VBlw)
@@ -79,10 +80,11 @@ static_assert (OT_VPst == M_Cat(VPst), "");
 #define _OT_As   OT_As           /*   1 chars; As */
 #define _OT_C    OT_C            /* 478 chars; C */
 #define _OT_CM   OT_CM           /*   1 chars; CM */
+#define _OT_CM2  OT_CM2          /*   1 chars; CM2 */
 #define _OT_CS   OT_CS           /*   4 chars; CS */
 #define _OT_DC   OT_DOTTEDCIRCLE /*   1 chars; DOTTEDCIRCLE */
 #define _OT_H    OT_H            /*  11 chars; H */
-#define _OT_M    OT_M            /* 144 chars; M */
+#define _OT_M    OT_M            /* 143 chars; M */
 #define _OT_MH   OT_MH           /*   1 chars; MH */
 #define _OT_ML   OT_ML           /*   1 chars; ML */
 #define _OT_MP   OT_MPst         /*   1 chars; MPst */
@@ -114,9 +116,9 @@ static_assert (OT_VPst == M_Cat(VPst), "");
 #define _POS_A   POS_AFTER_MAIN  /*   5 chars; AFTER_MAIN */
 #define _POS_AP  POS_AFTER_POST  /*  50 chars; AFTER_POST */
 #define _POS_AS  POS_AFTER_SUB   /*  51 chars; AFTER_SUB */
-#define _POS_C   POS_BASE_C      /* 855 chars; BASE_C */
+#define _POS_C   POS_BASE_C      /* 856 chars; BASE_C */
 #define _POS_BS  POS_BEFORE_SUB  /*  25 chars; BEFORE_SUB */
-#define _POS_B   POS_BELOW_C     /*  13 chars; BELOW_C */
+#define _POS_B   POS_BELOW_C     /*  12 chars; BELOW_C */
 #define _POS_X   POS_END         /*  71 chars; END */
 #define _POS_R   POS_POST_C      /*  13 chars; POST_C */
 #define _POS_L   POS_PRE_C       /*   5 chars; PRE_C */
@@ -134,8 +136,8 @@ static_assert (OT_VPst == M_Cat(VPst), "");
 
 static const uint16_t _hb_indic_values[42]=
 {
-    _(A,SM),  _(As,X),   _(C,C),  _(CM,C),  _(CS,C),  _(DC,C),  _(GB,C),   _(H,B),
-     _(H,T),   _(H,X),   _(M,A),  _(M,AP),  _(M,AS),   _(M,B),  _(M,BS),  _(M,LM),
+    _(A,SM),  _(As,X),   _(C,C),  _(CM,C), _(CM2,C),  _(CS,C),  _(DC,C),  _(GB,C),
+     _(H,B),   _(H,T),   _(H,X),   _(M,A),  _(M,AP),  _(M,AS),  _(M,BS),  _(M,LM),
     _(MH,X),  _(ML,X), _(MP,AP),  _(MR,X),  _(MW,X),  _(MY,X),   _(N,X),  _(PT,X),
      _(R,C),  _(Rf,X),  _(Rt,X),  _(S,SM), _(SM,BS), _(SM,SM), _(SP,SM),   _(V,C),
     _(VA,T),  _(VB,B),  _(VL,L),  _(VR,R),  _(VS,X),   _(X,X),  _(Xg,X),  _(Yg,X),
@@ -213,20 +215,20 @@ static const uint8_t _hb_indic_u8[1348]=
     4, 34,  8, 40, 40, 40,  0,  0,  0,222,  2,  2,102, 16,  4,  2,
     2, 10, 16,  2,  4, 34,  0,224, 78,  2, 56, 12,  0,  0,  0,226,
    72,  0,  4,  4,  0,  0,  0, 10,  0,  0,228,  0,  0,  0, 37, 37,
-    2,  2,  6,  6, 31, 31,  0,  0,  2, 37, 29, 29, 37, 31, 37,  2,
-   12, 12, 31, 37, 11, 11, 31,  2, 24,  2, 14, 14, 36, 36, 37, 11,
-    6, 37, 22, 27, 12, 37, 27, 27, 37,  6, 24, 37, 11,  7, 11, 37,
-   11, 15, 11, 12, 15, 37, 37, 29,  0, 22, 14, 12, 32, 32, 30, 30,
-    6, 29, 37, 15, 29, 37, 22, 37, 37, 12, 12, 11, 22, 22, 15, 15,
-   11,  8, 14, 37, 14,  8,  2, 31, 35, 32, 32, 33, 35, 35, 33, 33,
-   35, 23, 23, 23,  2, 32, 26, 38, 38, 38, 30, 37, 12, 15, 12,  7,
-   15, 12, 37,  0,  0, 29, 29, 12, 18, 11, 37, 13, 37,  3, 37, 28,
-   11, 10, 10, 37, 37, 10, 10, 22, 10, 11, 29, 31, 37, 14, 37,  4,
-    4, 29,  6, 31,  2, 12, 12, 27, 25, 37,  2, 11,  2, 24, 31, 35,
-   33, 34,  0, 32, 29,  9,  1, 21, 19, 20, 16,  2, 21, 21, 17,  2,
+    2,  2,  7,  7, 31, 31,  0,  0,  2, 37, 29, 29, 37, 31, 37,  2,
+   13, 13, 31, 37, 12, 12, 31,  2, 24,  2, 14, 14, 36, 36, 37, 12,
+    7, 37, 22, 27, 13, 37, 27, 27, 37,  7, 24, 37, 12,  8, 12, 37,
+   12, 15, 12, 13, 15, 37, 37, 29,  0, 22, 14, 13, 32, 32, 30, 30,
+    7, 29, 37, 15, 29, 37, 22, 37, 37, 13, 13, 12, 22, 22, 15, 15,
+   12,  9, 14, 37, 14,  9,  2, 31, 35, 32, 32, 33, 35, 35, 33, 33,
+   35, 23, 23, 23,  2, 32, 26, 38, 38, 38, 30, 37, 13, 15, 13,  8,
+   15, 13, 37,  0,  0, 29, 29, 13, 18, 12, 37,  4, 37,  3, 37, 28,
+   12, 11, 11, 37, 37, 11, 11, 22, 11, 12, 29, 31, 37, 14, 37,  5,
+    5, 29,  7, 31,  2, 13, 13, 27, 25, 37,  2, 12,  2, 24, 31, 35,
+   33, 34,  0, 32, 29, 10,  1, 21, 19, 20, 16,  2, 21, 21, 17,  2,
    23,  2,  2, 35, 32,  2, 20, 35, 34, 32, 32, 29,  2, 29, 29, 32,
-   32, 35, 35, 34, 34, 34, 38, 39, 39, 26,  9, 39, 27, 39,  0, 37,
-    0, 27, 27,  0,  0,  4,  4,  0, 41, 40,  5, 37, 31, 12,  2, 23,
+   32, 35, 35, 34, 34, 34, 38, 39, 39, 26, 10, 39, 27, 39,  0, 37,
+    0, 27, 27,  0,  0,  5,  5,  0, 41, 40,  6, 37, 31, 13,  2, 23,
    37, 22, 29,  2,
 };
 
@@ -249,6 +251,7 @@ hb_indic_get_categories (hb_codepoint_t u)
 #undef _OT_As
 #undef _OT_C
 #undef _OT_CM
+#undef _OT_CM2
 #undef _OT_CS
 #undef _OT_DC
 #undef _OT_H
