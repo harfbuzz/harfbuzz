@@ -1455,6 +1455,97 @@ test_depend_context_class_cache (void)
   hb_set_destroy (ctx);
 }
 
+/* Nested contextual lookups where inner rules have an empty local context must
+ * preserve the outer context_set_index rather than overwriting it with
+ * HB_CODEPOINT_INVALID, and nested contextual calls must accumulate edge flags
+ * (such as FROM_NESTED_CONTEXT) rather than clearing saved flags. */
+static void
+test_depend_gsub_nested_context (void)
+{
+  hb_tag_t calt = HB_TAG ('c','a','l','t');
+  const char *empty_inner_fonts[] = {
+    "fonts/gsub_nested_2level.ttf",
+    "fonts/gsub_nested_3level.ttf",
+  };
+
+  for (unsigned int i = 0; i < G_N_ELEMENTS (empty_inner_fonts); i++)
+  {
+    hb_face_t *face = hb_test_open_font_file (empty_inner_fonts[i]);
+    hb_subset_depend_t *depend = hb_subset_depend_from_face_or_fail (face);
+    g_assert_nonnull (depend);
+
+    /* Glyphs: 0=.notdef, 1=a, 2=c, 3=a.alt.
+     * Outer calt rule requires backtrack [c] and chains through 1 or 2
+     * empty-context inner ChainContextSubst lookups to SingleSubst a -> a.alt. */
+    g_assert_cmpuint (hb_subset_depend_lookup_glyph (depend, 0, 0, NULL, NULL), ==, 0);
+    g_assert_cmpuint (hb_subset_depend_lookup_glyph (depend, 2, 0, NULL, NULL), ==, 0);
+    g_assert_cmpuint (hb_subset_depend_lookup_glyph (depend, 3, 0, NULL, NULL), ==, 0);
+
+    unsigned int total = hb_subset_depend_lookup_glyph (depend, 1, 0, NULL, NULL);
+    g_assert_cmpuint (total, ==, 1);
+
+    hb_subset_depend_entry_t entry;
+    unsigned int count = 1;
+    hb_subset_depend_lookup_glyph (depend, 1, 0, &count, &entry);
+    g_assert_cmpuint (count, ==, 1);
+    g_assert_cmpuint (entry.table_tag, ==, HB_OT_TAG_GSUB);
+    g_assert_cmpuint (entry.dependent, ==, 3);
+    g_assert_cmpuint (entry.layout_tag, ==, calt);
+    g_assert_cmpuint (entry.ligature_set_index, ==, HB_CODEPOINT_INVALID);
+    g_assert_cmpuint (entry.context_set_index, !=, HB_CODEPOINT_INVALID);
+    g_assert_cmpuint (entry.flags, ==, HB_SUBSET_DEPEND_EDGE_FLAG_NONE);
+
+    hb_set_t *ctx = hb_set_create ();
+    g_assert_true (hb_subset_depend_lookup_set (depend, entry.context_set_index, ctx));
+    g_assert_cmpuint (hb_set_get_population (ctx), ==, 1);
+    g_assert_true (hb_set_has (ctx, 2));
+    hb_set_destroy (ctx);
+
+    hb_subset_depend_destroy (depend);
+    hb_face_destroy (face);
+  }
+
+  /* 3-level nested context: outer backtrack [c] -> middle backtrack [b] ->
+   * inner empty context -> SingleSubst a -> a.alt.
+   * Glyphs: 0=.notdef, 1=a, 2=b, 3=c, 4=a.alt.
+   * Middle replaces outer context {c} with {b} and sets FROM_NESTED_CONTEXT;
+   * inner has empty local context so it must preserve both {b} and
+   * FROM_NESTED_CONTEXT. */
+  {
+    hb_face_t *face = hb_test_open_font_file ("fonts/gsub_nested_3level_flags.ttf");
+    hb_subset_depend_t *depend = hb_subset_depend_from_face_or_fail (face);
+    g_assert_nonnull (depend);
+
+    g_assert_cmpuint (hb_subset_depend_lookup_glyph (depend, 0, 0, NULL, NULL), ==, 0);
+    g_assert_cmpuint (hb_subset_depend_lookup_glyph (depend, 2, 0, NULL, NULL), ==, 0);
+    g_assert_cmpuint (hb_subset_depend_lookup_glyph (depend, 3, 0, NULL, NULL), ==, 0);
+    g_assert_cmpuint (hb_subset_depend_lookup_glyph (depend, 4, 0, NULL, NULL), ==, 0);
+
+    unsigned int total = hb_subset_depend_lookup_glyph (depend, 1, 0, NULL, NULL);
+    g_assert_cmpuint (total, ==, 1);
+
+    hb_subset_depend_entry_t entry;
+    unsigned int count = 1;
+    hb_subset_depend_lookup_glyph (depend, 1, 0, &count, &entry);
+    g_assert_cmpuint (count, ==, 1);
+    g_assert_cmpuint (entry.table_tag, ==, HB_OT_TAG_GSUB);
+    g_assert_cmpuint (entry.dependent, ==, 4);
+    g_assert_cmpuint (entry.layout_tag, ==, calt);
+    g_assert_cmpuint (entry.ligature_set_index, ==, HB_CODEPOINT_INVALID);
+    g_assert_cmpuint (entry.context_set_index, !=, HB_CODEPOINT_INVALID);
+    g_assert_cmpuint (entry.flags, ==, HB_SUBSET_DEPEND_EDGE_FLAG_FROM_NESTED_CONTEXT);
+
+    hb_set_t *ctx = hb_set_create ();
+    g_assert_true (hb_subset_depend_lookup_set (depend, entry.context_set_index, ctx));
+    g_assert_cmpuint (hb_set_get_population (ctx), ==, 1);
+    g_assert_true (hb_set_has (ctx, 2));
+    hb_set_destroy (ctx);
+
+    hb_subset_depend_destroy (depend);
+    hb_face_destroy (face);
+  }
+}
+
 int
 main (int argc, char **argv)
 {
@@ -1475,6 +1566,7 @@ main (int argc, char **argv)
   hb_test_add (test_depend_chain_context_format2_shared_rule);
   hb_test_add (test_depend_gsub_context_class0);
   hb_test_add (test_depend_context_class_cache);
+  hb_test_add (test_depend_gsub_nested_context);
 #ifndef HB_NO_BEYOND_64K
   hb_test_add (test_depend_context_format6);
   hb_test_add (test_depend_gsub_context_set_glyphs);
