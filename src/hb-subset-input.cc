@@ -640,6 +640,7 @@ hb_subset_axis_range_from_string (const char *str, int len,
     }
 
     double v;
+    while (str < end && ISSPACE (end[-1])) end--;
     if (!hb_parse_double (&str, end, &v, true)) return false;
 
     *axis_min_value = v;
