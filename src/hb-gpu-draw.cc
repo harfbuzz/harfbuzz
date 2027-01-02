@@ -608,7 +608,7 @@ hb_gpu_draw_encode (hb_gpu_draw_t      *draw,
   if (width  <= 0) num_vbands = 1;
 
   /* The shader recomputes the band index from the fragment position in
-   * float32, this code does it in double.  Widen the band range of each
+   * float32.  We use fixed-point arithmetic and widen the band range of each
    * curve by a hair (1/1024 of a band) so the two cannot disagree at a
    * band boundary. */
   hb_gpu_band_div_t hdiv, vdiv;
