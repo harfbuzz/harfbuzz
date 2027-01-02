@@ -50,10 +50,10 @@ HB_SHAPER_IMPLEMENT (ot) /* <--- This is our main shaper. */
 #ifdef HAVE_UNISCRIBE
 HB_SHAPER_IMPLEMENT (uniscribe)
 #endif
-#ifdef HAVE_DIRECTWRITE
+#if defined(HAVE_DIRECTWRITE) && (!defined(HB_NO_DIRECTWRITE_SHAPE) || defined(HB_SHAPER_LIST_FOR_DATA))
 HB_SHAPER_IMPLEMENT (directwrite)
 #endif
-#ifdef HAVE_CORETEXT
+#if defined(HAVE_CORETEXT) && (!defined(HB_NO_CORETEXT_SHAPE) || defined(HB_SHAPER_LIST_FOR_DATA))
 HB_SHAPER_IMPLEMENT (coretext)
 #endif
 

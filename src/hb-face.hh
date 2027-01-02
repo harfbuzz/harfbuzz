@@ -40,9 +40,11 @@
  * hb_face_t
  */
 
+#define HB_SHAPER_LIST_FOR_DATA
 #define HB_SHAPER_IMPLEMENT(shaper) HB_SHAPER_DATA_INSTANTIATE_SHAPERS(shaper, face);
 #include "hb-shaper-list.hh"
 #undef HB_SHAPER_IMPLEMENT
+#undef HB_SHAPER_LIST_FOR_DATA
 
 struct hb_face_t
 {

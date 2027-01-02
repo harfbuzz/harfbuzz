@@ -759,7 +759,17 @@ test_shape_list (void)
 
   unsigned int i;
   for (i = 0; shapers[i]; i++)
-    ;
+  {
+#ifdef HB_NO_CORETEXT_SHAPE
+    g_assert_cmpstr (shapers[i], !=, "coretext");
+#endif
+#ifdef HB_NO_DIRECTWRITE_SHAPE
+    g_assert_cmpstr (shapers[i], !=, "directwrite");
+#endif
+#ifndef HAVE_UNISCRIBE
+    g_assert_cmpstr (shapers[i], !=, "uniscribe");
+#endif
+  }
 
   g_assert_cmpint (i, >, 1);
   g_assert_true (!strcmp (shapers[i - 1], "fallback"));

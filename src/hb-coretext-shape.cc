@@ -123,6 +123,8 @@ _hb_coretext_shaper_font_data_destroy (hb_coretext_font_data_t *data)
     CFRelease ((CTFontRef) data);
 }
 
+#ifndef HB_NO_CORETEXT_SHAPE
+
 /*
  * shaper
  */
@@ -886,5 +888,7 @@ fail:
   return ret;
 }
 
+
+#endif /* !HB_NO_CORETEXT_SHAPE */
 
 #endif

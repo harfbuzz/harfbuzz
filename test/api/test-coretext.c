@@ -157,9 +157,13 @@ check_coretext_faces (const char *filename, unsigned members, hb_bool_t named)
         hb_buffer_t *buffer = hb_buffer_create ();
         hb_buffer_add_utf8 (buffer, "A", -1, 0, -1);
         hb_buffer_guess_segment_properties (buffer);
+#ifdef HB_NO_CORETEXT_SHAPE
+        g_assert_false (hb_shape_full (font, buffer, NULL, 0, shapers));
+#else
         g_assert_true (hb_shape_full (font, buffer, NULL, 0, shapers));
         g_assert_cmpuint (hb_buffer_get_length (buffer), ==, 1);
         g_assert_cmpint (hb_buffer_get_glyph_positions (buffer, NULL)[0].x_advance, ==, expected);
+#endif
         hb_buffer_destroy (buffer);
         hb_font_destroy (font);
         hb_face_destroy (face);

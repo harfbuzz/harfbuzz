@@ -100,6 +100,13 @@ CFF/CFF2 fonts (those that have a GPOS table).
 
 ## Shapers
 
+Meson includes the corresponding platform shaper when you enable a platform
+font backend. To keep just the font integration, use
+`-Dcoretext=enabled -Dcoretext_shaper=false` on Apple platforms, or
+`-Ddirectwrite=enabled -Ddirectwrite_shaper=false` on Windows.
+`-Dgdi=enabled -Duniscribe_shaper=false` builds the GDI helpers without
+Uniscribe or its two `hb_uniscribe_font_get_*` functions.
+
 Most HarfBuzz clients use it for the main shaper, called "ot".  However, it
 is legitimate to want to compile HarfBuzz with only another backend, eg.
 CoreText, for example for an iOS app.  For that, you want `HB_NO_OT_SHAPE`.
