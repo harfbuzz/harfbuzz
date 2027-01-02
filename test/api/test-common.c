@@ -332,6 +332,16 @@ test_types_feature (void)
   g_assert_true (hb_feature_from_string ("abcd[1:4]=2", -1, &feature));
   hb_feature_to_string (&feature, buf, 100);
   g_assert_true (0 == strcmp ("abcd[1:4]=2", buf));
+
+  /* Negative feature values are invalid; they must not wrap to a
+   * large uint32 value.  A -1 index remains valid. */
+  g_assert_false (hb_feature_from_string ("abcd=-1", -1, &feature));
+  g_assert_false (hb_feature_from_string ("abcd -1", -1, &feature));
+  g_assert_true (hb_feature_from_string ("abcd=-0", -1, &feature));
+  g_assert_cmpuint (feature.value, ==, 0);
+  g_assert_true (hb_feature_from_string ("abcd[1:-1]=2", -1, &feature));
+  g_assert_cmpuint (feature.end, ==, HB_FEATURE_GLOBAL_END);
+  g_assert_cmpuint (feature.value, ==, 2);
 }
 
 int
