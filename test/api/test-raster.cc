@@ -1152,6 +1152,71 @@ test_image_bgra (void)
   hb_raster_paint_destroy (paint);
 }
 
+/* Above 2^24 texels, (float) (dim - 1) can round up to dim itself;
+ * bilinear sampling at the far edge must still clamp in bounds on
+ * both axes. */
+static void
+test_image_bgra_large_dimension (void)
+{
+  const unsigned dim = 16777220; /* (float) (dim - 1) rounds up to dim */
+  const size_t size = (size_t) dim * 4;
+  uint8_t *pixels = (uint8_t *) calloc (1, size);
+  if (!pixels)
+  {
+    g_test_skip ("Could not allocate 64 MiB BGRA buffer");
+    return;
+  }
+
+  /* Paint the last two texels opaque red (premultiplied BGRA), since
+   * dim - 1 is not representable in float above 2^24. */
+  const uint8_t red[] = {0, 0, 255, 255};
+  memcpy (pixels + size - 8, red, 4);
+  memcpy (pixels + size - 4, red, 4);
+
+  hb_blob_t *blob = hb_blob_create ((const char *) pixels, (unsigned) size,
+				    HB_MEMORY_MODE_READONLY, pixels, free);
+  hb_raster_paint_t *paint = hb_raster_paint_create_or_fail ();
+  g_assert_nonnull (paint);
+  hb_paint_funcs_t *funcs = hb_raster_paint_get_funcs (paint);
+
+  /* Wide image: sample near the far X edge. */
+  {
+    hb_raster_extents_t ext = {0, 0, 4, 4, 0};
+    hb_raster_paint_set_extents (paint, &ext);
+    hb_paint_push_transform (funcs, paint, 32768.f, 0.f, 0.f, 1.f, -33554430.f, 0.f);
+    hb_glyph_extents_t gext = {0, 4, 1024, -4};
+    hb_paint_image (funcs, paint, blob, dim, 1,
+		    HB_PAINT_IMAGE_FORMAT_BGRA, 0.f, &gext);
+    hb_paint_pop_transform (funcs, paint);
+
+    hb_raster_image_t *img = hb_raster_paint_render (paint);
+    g_assert_nonnull (img);
+    g_assert_cmpmem (hb_raster_image_get_buffer (img), 4, red, 4);
+    hb_raster_image_destroy (img);
+    hb_raster_paint_clear (paint);
+  }
+
+  /* Tall image: sample near the far Y edge. */
+  {
+    hb_raster_extents_t ext = {0, 0, 4, 4, 0};
+    hb_raster_paint_set_extents (paint, &ext);
+    hb_paint_push_transform (funcs, paint, 1.f, 0.f, 0.f, 32768.f, 0.f, 0.f);
+    hb_glyph_extents_t gext = {0, 1024, 4, -1024};
+    hb_paint_image (funcs, paint, blob, 1, dim,
+		    HB_PAINT_IMAGE_FORMAT_BGRA, 0.f, &gext);
+    hb_paint_pop_transform (funcs, paint);
+
+    hb_raster_image_t *img = hb_raster_paint_render (paint);
+    g_assert_nonnull (img);
+    g_assert_cmpmem (hb_raster_image_get_buffer (img), 4, red, 4);
+    hb_raster_image_destroy (img);
+    hb_raster_paint_clear (paint);
+  }
+
+  hb_raster_paint_destroy (paint);
+  hb_blob_destroy (blob);
+}
+
 /* An image is painted over all of its extents, each of its pixels over
  * its own share of them: the left pixels of this one, red, over the left
  * half and the right ones, blue, over the right half, one color going
@@ -2177,6 +2242,7 @@ main (int argc, char **argv)
   hb_test_add (test_paint_radial_gradient_tip);
   hb_test_add (test_paint_radial_gradient_zero_radii);
   hb_test_add (test_image_bgra);
+  hb_test_add (test_image_bgra_large_dimension);
   hb_test_add (test_image_extents);
   hb_test_add (test_image_bgra_rows);
   hb_test_add (test_image_shrunk);
