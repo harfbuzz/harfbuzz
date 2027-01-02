@@ -337,6 +337,11 @@ arabic_joining (hb_buffer_t *buffer, bool reversed)
     {
       if (prev == UINT_MAX)
       {
+        /* Pre-context can select this form through leading transparents.
+         * Splitting there may put it out of range of the new context. */
+        if (entry->prev_action != NONE ||
+            entry->curr_action == FIN2 || entry->curr_action == FIN3)
+          buffer->unsafe_to_break (0, i + 1);
         if (this_type >= JOINING_TYPE_R)
 	  buffer->unsafe_to_concat_from_outbuffer (0, i + 1);
       }
