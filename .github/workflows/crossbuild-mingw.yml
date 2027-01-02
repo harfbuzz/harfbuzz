@@ -63,6 +63,12 @@ jobs:
         EOF
         bash .ci/build-win.sh ${{ matrix.ARCH }} \
           --cross-file="$RUNNER_TEMP/ccache-cross-file.txt"
+    - name: Link DirectWrite with HB_TINY
+      env:
+        CCACHE_DEPEND: 1
+      run: |
+        ccache ${{ matrix.TRIPLET }}-g++ -std=c++11 -MD -DHAVE_DIRECTWRITE -DHB_TINY -c src/harfbuzz.cc -o tiny.o
+        ${{ matrix.TRIPLET }}-g++ -shared tiny.o -ldwrite -o tiny.dll
     - name: Test
       run: meson devenv -Cbuild-win${{ matrix.ARCH }} meson test -t 10 --print-errorlogs --suite=harfbuzz
     - name: Archive artifacts

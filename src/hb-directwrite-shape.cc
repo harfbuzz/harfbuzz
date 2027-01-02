@@ -72,6 +72,10 @@ _hb_directwrite_shaper_font_data_create (hb_font_t *font)
   if (unlikely (!fontFace))
     return nullptr;
 
+#ifdef HB_NO_VAR
+  fontFace->AddRef ();
+  return (hb_directwrite_font_data_t *) fontFace;
+#else
   /*
    * Set up variations.
    */
@@ -107,6 +111,7 @@ _hb_directwrite_shaper_font_data_create (hb_font_t *font)
   }
 
   return (hb_directwrite_font_data_t *) fontFaceVariations;
+#endif
 }
 
 void
