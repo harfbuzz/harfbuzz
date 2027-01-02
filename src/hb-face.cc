@@ -331,6 +331,7 @@ hb_face_create_from_file_or_fail (const char   *file_name,
 
   return face;
 }
+#endif
 
 static const struct supported_face_loaders_t {
 	char name[16];
@@ -366,6 +367,7 @@ static const struct supported_face_loaders_t {
 #endif
 };
 
+#ifndef HB_NO_GETENV
 static inline void free_static_default_loader_name ();
 
 static struct hb_default_loader_name_lazy_loader_t : hb_lazy_loader_t<char,
@@ -400,10 +402,15 @@ static inline void free_static_default_loader_name ()
 {
   static_default_loader_name.free_instance ();
 }
+#endif
 
 static const char *get_default_loader_name ()
 {
+#ifndef HB_NO_GETENV
   return static_default_loader_name.get ();
+#else
+  return "";
+#endif
 }
 
 /**
@@ -442,7 +449,9 @@ hb_face_create_from_file_or_fail_using (const char   *file_name,
 retry:
   for (unsigned i = 0; i < ARRAY_LENGTH (supported_face_loaders); i++)
   {
-    if (!loader_name || (supported_face_loaders[i].from_file && !strcmp (supported_face_loaders[i].name, loader_name)))
+    if (!supported_face_loaders[i].from_file)
+      continue;
+    if (!loader_name || !strcmp (supported_face_loaders[i].name, loader_name))
       return supported_face_loaders[i].from_file (file_name, index);
   }
 
@@ -492,7 +501,9 @@ hb_face_create_or_fail_using (hb_blob_t    *blob,
 retry:
   for (unsigned i = 0; i < ARRAY_LENGTH (supported_face_loaders); i++)
   {
-    if (!loader_name || (supported_face_loaders[i].from_blob && !strcmp (supported_face_loaders[i].name, loader_name)))
+    if (!supported_face_loaders[i].from_blob)
+      continue;
+    if (!loader_name || !strcmp (supported_face_loaders[i].name, loader_name))
       return supported_face_loaders[i].from_blob (blob, index);
   }
 
@@ -557,7 +568,6 @@ hb_face_list_loaders ()
 {
   return static_face_loader_list.get_unconst ();
 }
-#endif
 
 
 /**
