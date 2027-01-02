@@ -311,6 +311,9 @@ hb_face_t *
 hb_directwrite_face_create_from_file_or_fail (const char   *file_name,
 					      unsigned int  index)
 {
+#ifdef HB_NO_OPEN
+  return nullptr;
+#else
   auto *blob = hb_blob_create_from_file_or_fail (file_name);
   if (unlikely (!blob))
     return nullptr;
@@ -319,6 +322,7 @@ hb_directwrite_face_create_from_file_or_fail (const char   *file_name,
   hb_blob_destroy (blob);
 
   return face;
+#endif
 }
 
 /**
@@ -410,8 +414,6 @@ hb_directwrite_face_get_font_face (hb_face_t *face)
 hb_font_t *
 hb_directwrite_font_create (IDWriteFontFace *dw_face)
 {
-  IDWriteFontFace5 *dw_face5 = nullptr;
-
   hb_face_t *face = hb_directwrite_face_create (dw_face);
   hb_font_t *font = hb_font_create (face);
   hb_face_destroy (face);
@@ -419,7 +421,9 @@ hb_directwrite_font_create (IDWriteFontFace *dw_face)
   if (unlikely (hb_object_is_immutable (font)))
     return font;
 
+#ifndef HB_NO_VAR
   /* Copy font variations */
+  IDWriteFontFace5 *dw_face5 = nullptr;
   if (SUCCEEDED (dw_face->QueryInterface (__uuidof (IDWriteFontFace5), (void**) &dw_face5)))
   {
     if (dw_face5->HasVariations ())
@@ -444,6 +448,7 @@ hb_directwrite_font_create (IDWriteFontFace *dw_face)
     }
     dw_face5->Release ();
   }
+#endif
 
   /* Let there be dragons here... */
   dw_face->AddRef ();
