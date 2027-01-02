@@ -754,7 +754,11 @@ append_color_stops (hb_vector_t<int16_t> &grad_data,
 		    unsigned count)
 {
   unsigned base = grad_data.length;
-  if (unlikely (!grad_data.resize (base + count * 8)))
+  unsigned stops_len;
+  if (unlikely (count > 0x7fffu ||
+		hb_unsigned_mul_overflows (count, 8u, &stops_len) ||
+		hb_unsigned_add_overflows (base, stops_len, &stops_len) ||
+		!grad_data.resize (stops_len)))
     return false;
   int16_t *p = grad_data.arrayZ + base;
   for (unsigned i = 0; i < count; i++)
@@ -1024,6 +1028,8 @@ hb_gpu_paint_emit_sweep (hb_gpu_paint_t  *c,
   unsigned count = hb_color_line_get_color_stops (color_line, 0, nullptr, nullptr);
   if (unlikely (!count))
     return;
+  if (unlikely (count > 0x7fffu))
+  { c->unsupported = true; return; }
   hb_color_stop_t stack_stops[16];
   hb_color_stop_t *stops = stack_stops;
   hb_color_stop_t *heap_stops = nullptr;
