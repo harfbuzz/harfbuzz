@@ -361,7 +361,11 @@ static const struct supported_face_loaders_t {
 #endif
 #ifdef HAVE_DIRECTWRITE
   {"directwrite",
+#ifndef HB_NO_OPEN
    hb_directwrite_face_create_from_file_or_fail,
+#else
+   nullptr,
+#endif
    hb_directwrite_face_create_from_blob_or_fail
   },
 #endif

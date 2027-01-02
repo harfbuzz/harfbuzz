@@ -311,6 +311,9 @@ hb_face_t *
 hb_directwrite_face_create_from_file_or_fail (const char   *file_name,
 					      unsigned int  index)
 {
+#ifdef HB_NO_OPEN
+  return nullptr;
+#else
   auto *blob = hb_blob_create_from_file_or_fail (file_name);
   if (unlikely (!blob))
     return nullptr;
@@ -319,6 +322,7 @@ hb_directwrite_face_create_from_file_or_fail (const char   *file_name,
   hb_blob_destroy (blob);
 
   return face;
+#endif
 }
 
 /**
